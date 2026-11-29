@@ -49,7 +49,7 @@ from sdn.adapters.data_event_publisher import (
     DataPublisherConfig,
     DeliveryStatus,
 )
-from sdn.controller.state_manager import StateManager
+from sdn.controller.state_manager import StateManager, parse_utc_timestamp
 from sdn.controller.topology_registry import TopologyRegistry
 from sdn.flow_management.flow_matcher import FlowMatcher
 from sdn.flow_management.route_compiler import RouteCompiler
@@ -323,7 +323,8 @@ class SDNRealPostgresV14IntegrationTest(unittest.TestCase):
                 origin_refs=origins,
             )
             self.assertEqual(snap.history_cutoff_utc, _fmt_utc_sec(w_end))
-            self.assertEqual(snap.snapshot_as_of_utc, _fmt_utc(as_of_dt))
+            # Canonical timestamps may omit trailing fractional zeros.
+            self.assertEqual(parse_utc_timestamp(snap.snapshot_as_of_utc), as_of_dt)
             self.assertEqual(
                 snap.quality_status,
                 SnapshotQualityStatus.VALID,

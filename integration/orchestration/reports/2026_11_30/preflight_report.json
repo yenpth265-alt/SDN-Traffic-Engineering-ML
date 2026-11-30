@@ -1,0 +1,303 @@
+{
+  "schema_version": "runner_preflight_v1",
+  "checked_at_utc": "2026-11-30T14:01:34.016599Z",
+  "stage": "audit",
+  "run_id": null,
+  "baseline_commit": "4aca4e3dce888f56c961f56b2d3ff697fbb56103",
+  "checks": [
+    {
+      "check": "baseline",
+      "status": "PASS",
+      "expected": "4aca4e3dce888f56c961f56b2d3ff697fbb56103",
+      "actual": "4aca4e3dce888f56c961f56b2d3ff697fbb56103"
+    },
+    {
+      "check": "git_source",
+      "status": "FAIL",
+      "expected": "baseline ancestor + all 97 Git pins; non-Runner pins unchanged",
+      "actual": "CalledProcessError"
+    },
+    {
+      "check": "runner_python",
+      "status": "FAIL",
+      "expected": "Python 3.11",
+      "actual": "3.12.14"
+    },
+    {
+      "check": "native_network_tools",
+      "status": "FAIL",
+      "expected": "Linux target with Mininet/OVS",
+      "actual": {
+        "platform": "linux",
+        "mn": false,
+        "ovs-vsctl": false,
+        "ovs-ofctl": false
+      }
+    },
+    {
+      "check": "h1_profile",
+      "status": "PASS",
+      "expected": "pinned H/L/delta/model/config/topology and development policy",
+      "actual": {
+        "H": 1,
+        "L": 30,
+        "delta_s": 1,
+        "model_sha256_declared": "cc3e7a24a5ad9f2e39471efca210650b1f6562cc06505c06592f9404970726d1",
+        "ml_config_hash_declared": "27a1e1076203b06b3ce4fbbf6eeb9df3d2526a62315b5479d43e3c6c1ea96887",
+        "topology_hash_recomputed": "ec6c6969019b1c36744339fb54f0f608c95402ae972859b30710dc44b5dc3956",
+        "network_config_hash_declared": "7d1c31a7e4d8ec6e7a4a7807521a9f473644381cf84caa2fc577b998bd344258",
+        "ovs_port_mapping_verified_in_bundle": false,
+        "forecast_rows": 48
+      }
+    },
+    {
+      "check": "h1_topology_catalogs",
+      "status": "PASS",
+      "expected": "recompute hash and compare CSV catalogs",
+      "actual": {
+        "hash": "ec6c6969019b1c36744339fb54f0f608c95402ae972859b30710dc44b5dc3956",
+        "csv_crosscheck": true
+      }
+    },
+    {
+      "check": "h1_ml_config_bytes",
+      "status": "PASS",
+      "expected": "actual ML config SHA256",
+      "actual": {
+        "ml_config_hash_verified": "27a1e1076203b06b3ce4fbbf6eeb9df3d2526a62315b5479d43e3c6c1ea96887"
+      }
+    },
+    {
+      "check": "h1_model_and_optimizer_bytes",
+      "status": "FAIL",
+      "expected": "actual model/config bytes + optimizer config hash",
+      "actual": "FileNotFoundError"
+    },
+    {
+      "check": "h1_dependency_lock",
+      "status": "FAIL",
+      "expected": "actual installed versions satisfy profile requirements",
+      "actual": [
+        {
+          "requirement": "fastapi>=0.115,<1",
+          "installed": "0.141.1",
+          "pass": true
+        },
+        {
+          "requirement": "pydantic>=2.10,<3",
+          "installed": "2.13.4",
+          "pass": true
+        },
+        {
+          "requirement": "httpx>=0.28,<1",
+          "installed": "0.28.1",
+          "pass": true
+        },
+        {
+          "requirement": "uvicorn>=0.30,<1",
+          "installed": "0.52.1",
+          "pass": true
+        },
+        {
+          "requirement": "psycopg2-binary>=2.9.11,<3",
+          "installed": null,
+          "pass": false
+        },
+        {
+          "requirement": "numpy==2.0.2",
+          "installed": "2.3.5",
+          "pass": false
+        },
+        {
+          "requirement": "pandas==2.2.3",
+          "installed": "2.2.3",
+          "pass": true
+        },
+        {
+          "requirement": "scikit-learn==1.6.1",
+          "installed": "1.8.0",
+          "pass": false
+        },
+        {
+          "requirement": "scipy==1.16.3",
+          "installed": "1.17.0",
+          "pass": false
+        },
+        {
+          "requirement": "joblib==1.5.3",
+          "installed": "1.5.3",
+          "pass": true
+        },
+        {
+          "requirement": "PyYAML==6.0.3",
+          "installed": "6.0.3",
+          "pass": true
+        },
+        {
+          "requirement": "pulp==3.3.2",
+          "installed": null,
+          "pass": false
+        }
+      ]
+    },
+    {
+      "check": "h5_profile",
+      "status": "PASS",
+      "expected": "pinned H/L/delta/model/config/topology and development policy",
+      "actual": {
+        "H": 5,
+        "L": 30,
+        "delta_s": 1,
+        "model_sha256_declared": "4c65aaed87073901889489c8ee216fa91f1dd106161438793a074c168d26fb27",
+        "ml_config_hash_declared": "7b479afe521483de9a187ca769a08016cfcac668c06deea289b26a4f0db7fd22",
+        "topology_hash_recomputed": "ec6c6969019b1c36744339fb54f0f608c95402ae972859b30710dc44b5dc3956",
+        "network_config_hash_declared": "7d1c31a7e4d8ec6e7a4a7807521a9f473644381cf84caa2fc577b998bd344258",
+        "ovs_port_mapping_verified_in_bundle": false,
+        "forecast_rows": 240
+      }
+    },
+    {
+      "check": "h5_topology_catalogs",
+      "status": "PASS",
+      "expected": "recompute hash and compare CSV catalogs",
+      "actual": {
+        "hash": "ec6c6969019b1c36744339fb54f0f608c95402ae972859b30710dc44b5dc3956",
+        "csv_crosscheck": true
+      }
+    },
+    {
+      "check": "h5_ml_config_bytes",
+      "status": "PASS",
+      "expected": "actual ML config SHA256",
+      "actual": {
+        "ml_config_hash_verified": "7b479afe521483de9a187ca769a08016cfcac668c06deea289b26a4f0db7fd22"
+      }
+    },
+    {
+      "check": "h5_model_and_optimizer_bytes",
+      "status": "FAIL",
+      "expected": "actual model/config bytes + optimizer config hash",
+      "actual": "FileNotFoundError"
+    },
+    {
+      "check": "h5_dependency_lock",
+      "status": "FAIL",
+      "expected": "actual installed versions satisfy profile requirements",
+      "actual": [
+        {
+          "requirement": "fastapi>=0.115,<1",
+          "installed": "0.141.1",
+          "pass": true
+        },
+        {
+          "requirement": "pydantic>=2.10,<3",
+          "installed": "2.13.4",
+          "pass": true
+        },
+        {
+          "requirement": "httpx>=0.28,<1",
+          "installed": "0.28.1",
+          "pass": true
+        },
+        {
+          "requirement": "uvicorn>=0.30,<1",
+          "installed": "0.52.1",
+          "pass": true
+        },
+        {
+          "requirement": "psycopg2-binary>=2.9.11,<3",
+          "installed": null,
+          "pass": false
+        },
+        {
+          "requirement": "numpy==2.0.2",
+          "installed": "2.3.5",
+          "pass": false
+        },
+        {
+          "requirement": "pandas==2.2.3",
+          "installed": "2.2.3",
+          "pass": true
+        },
+        {
+          "requirement": "scikit-learn==1.6.1",
+          "installed": "1.8.0",
+          "pass": false
+        },
+        {
+          "requirement": "scipy==1.16.3",
+          "installed": "1.17.0",
+          "pass": false
+        },
+        {
+          "requirement": "joblib==1.5.3",
+          "installed": "1.5.3",
+          "pass": true
+        },
+        {
+          "requirement": "PyYAML==6.0.3",
+          "installed": "6.0.3",
+          "pass": true
+        },
+        {
+          "requirement": "pulp==3.3.2",
+          "installed": null,
+          "pass": false
+        }
+      ]
+    },
+    {
+      "check": "run_manifest",
+      "status": "NOT_RUN",
+      "expected": "actual plan with verified schedule file, seed, run ID and hashes",
+      "actual": "No run plan supplied; no real manifest generated"
+    },
+    {
+      "check": "role_env",
+      "status": "NOT_RUN",
+      "expected": "role secrets from target environment",
+      "actual": "No target run"
+    },
+    {
+      "check": "api_readiness",
+      "status": "NOT_RUN",
+      "expected": "explicit live GET checks in target environment",
+      "actual": "no HTTP requests"
+    },
+    {
+      "check": "sdn_live_config_hash",
+      "status": "NOT_RUN",
+      "expected": "verify actual SDN launch env + bound snapshot config_hash",
+      "actual": "launcher/snapshot evidence pending"
+    },
+    {
+      "check": "network_ack_sql",
+      "status": "NOT_RUN",
+      "expected": "actual producer ACK, outbox drain and SQL read-back",
+      "actual": "requires authorized pilot"
+    },
+    {
+      "check": "native_launcher",
+      "status": "NOT_RUN",
+      "expected": "native lifecycle uses delivery gate before child processes",
+      "actual": "not implemented by current baseline"
+    },
+    {
+      "check": "gate_authorization",
+      "status": "BLOCKED",
+      "expected": "formal G1 sign-off and explicit QA authorization for live pilot",
+      "actual": {
+        "G1": "EVIDENCE_PASS_SIGNOFF_PENDING",
+        "G2": "PREPARATION_ONLY",
+        "G3": "NOT_ACCEPTED",
+        "G4": "NOT_ACCEPTED",
+        "G5": "NOT_READY",
+        "G6": "NOT_READY"
+      }
+    }
+  ],
+  "launch_permitted": false,
+  "delivery_verified": false,
+  "pass_system": false,
+  "conclusion": "BLOCKED_FOR_INTEGRATION; PREPARATION_ONLY"
+}

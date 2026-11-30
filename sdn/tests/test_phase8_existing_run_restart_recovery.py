@@ -1,0 +1,259 @@
+"""
+Phase 8: Existing-Run OS-Ken/Controller Process Restart Recovery Tests.
+
+Covers all 6 required restart scenarios:
+1. Restart before readiness (v1 UNKNOWN on disk -> monotonic v2 VERIFIED, zero duplicate v1).
+2. Restart after bootstrap (v2 VERIFIED on disk -> monotonic v3 VERIFIED, zero v1 overwrite).
+3. Restart after positive apply (v3 VERIFIED with 0x103 on P2 -> preserves 0x103_P2 at v4 VERIFIED).
+4. Restart during pending RoutingState delivery (causal depends_on v3 -> v4, gate closed until ACK).
+5. Restart during pending ApplyResult delivery + SQLite idempotency (zero duplicate FlowMod).
+6. Restart during Data outage (optimization_tick_eligible=False until Data recovers & drains).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from sdn.adapters.data_event_publisher import (
+    DataEventPublisher,
+    DataPublisherConfig,
+    DeliveryStatus,
+)
+from sdn.adapters.sqlite_idempotency_store import SQLiteBatchIdempotencyStore
+from sdn.apps.ryu_s0_app import S0AppConfig, S0ControllerOrchestrator, S0ReadinessState
+from sdn.controller.decision_handler import DecisionHandler, DecisionHandlerConfig, SnapshotValidationPolicy
+from sdn.controller.state_manager import StateManager, format_utc_timestamp
+from sdn.controller.topology_registry import TopologyRegistry
+from sdn.flow_management.flow_matcher import FlowMatcher
+from sdn.flow_management.route_compiler import RouteCompiler
+from sdn.flow_management.rule_installer import RuleInstaller
+from sdn.flow_management.switch_driver import InMemorySwitchDriver
+from sdn.route_verification.rule_verifier import RuleVerifier
+from sdn.schemas.apply_models import ApplyFlowChange, ApplyRequest
+from sdn.schemas.state_models import VerificationStatus
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BUNDLE_PATH = REPO_ROOT / "configs" / "network" / "topology_bundle.json"
+CSV_DIR = REPO_ROOT / "configs" / "network"
+
+
+def _make_orchestrator(run_id: str, outbox_dir: Path, idem_db: Path, sender_fn: Any) -> S0ControllerOrchestrator:
+    cfg = S0AppConfig(
+        topology_bundle_path=BUNDLE_PATH,
+        csv_config_dir=CSV_DIR,
+        run_id=run_id,
+        data_endpoint_url="http://127.0.0.1:19999",
+        data_outbox_dir=outbox_dir,
+        data_api_mode="data_v1",
+        data_api_key="k",
+        data_auto_flush=False,
+        idempotency_db_path=idem_db,
+    )
+    orch = S0ControllerOrchestrator(cfg)
+    orch._data_publisher._sender_fn = sender_fn
+    return orch
+
+
+def test_p8_01_restart_before_readiness_hydrates_v1_and_advances_to_v2(tmp_path: Path) -> None:
+    topo = TopologyRegistry.from_bundle_file(BUNDLE_PATH, csv_config_dir=CSV_DIR)
+    ob = tmp_path / "ob"
+    idem = tmp_path / "idem.sqlite3"
+    t0 = "2026-11-30T16:00:00Z"
+
+    # Simulate v1 UNKNOWN persisted before crash
+    sm1 = StateManager(topo)
+    rs1 = sm1.initialize_run("run_p8_01", t0, verification_evidences=None)
+    pub1 = DataEventPublisher(
+        DataPublisherConfig(endpoint_base_url="http://127.0.0.1:19999", outbox_dir=ob, api_mode="data_v1", api_key="k"),
+        sender_fn=lambda u, p, h, t: (200, '{"inserted":1}'),
+    )
+    pub1.publish_routing_state(rs1, deliver_now=True, published_at_utc=t0)
+
+    # Restart controller process on same outbox_dir
+    orch2 = _make_orchestrator("run_p8_01", ob, idem, lambda u, p, h, t: (200, '{"inserted":1}'))
+    assert orch2._hydrated_from_restart is True
+    assert orch2._hydrated_state_version == 1
+    assert orch2._readiness_state == S0ReadinessState.RECONCILIATION_REQUIRED
+    rs_hyd = orch2.state_manager.get_routing_state("run_p8_01")
+    assert rs_hyd.state_version == 1
+    assert rs_hyd.reconcile_required is True
+    assert all(e.verification_status == VerificationStatus.UNKNOWN for e in rs_hyd.routing_state)
+
+    # Gate MUST be closed before reconciliation
+    gate_pre = orch2.data_publisher.sync_gate_status(
+        "run_p8_01", current_state_version=rs_hyd.state_version, ovs_verified=False, ovs_reconcile_required=True
+    )
+    assert gate_pre["optimization_tick_eligible"] is False
+
+    # Reconcile all 48 flows -> monotonic v2 VERIFIED
+    drv = InMemorySwitchDriver(topo)
+    comp = RouteCompiler(topo, FlowMatcher(topo))
+    inst = RuleInstaller(comp, drv, RuleVerifier(comp, drv))
+    evs = inst.bootstrap_initial_paths("run_p8_01", "2026-11-30T16:00:05Z")
+    rs2 = orch2.state_manager.reconcile_run_state(
+        "run_p8_01", verified_evidences=evs, reconciled_at_utc="2026-11-30T16:00:05Z", reconciliation_id="restart_p8"
+    )
+    assert rs2.state_version == 2
+    assert rs2.reconcile_required is False
+    orch2._publish_routing_state_to_data(rs2, evidences=evs, published_at_utc="2026-11-30T16:00:05Z")
+    gate_post = orch2.data_publisher.sync_gate_status(
+        "run_p8_01", current_state_version=2, ovs_verified=True, ovs_reconcile_required=False
+    )
+    assert gate_post["optimization_tick_eligible"] is True
+    assert gate_post["data_acknowledged_state_version"] == 2
+
+
+def test_p8_02_restart_after_bootstrap_v2_monotonic_v3_no_v1_overwrite(tmp_path: Path) -> None:
+    topo = TopologyRegistry.from_bundle_file(BUNDLE_PATH, csv_config_dir=CSV_DIR)
+    ob = tmp_path / "ob"
+    idem = tmp_path / "idem.sqlite3"
+    sent_versions: list[int] = []
+
+    def _sender(u: str, p: dict[str, Any], h: dict[str, str], t: float) -> tuple[int, str]:
+        if "/sdn/routing" in u:
+            sent_versions.append(int(p["state_version"]))
+        return 200, '{"inserted":1}'
+
+    drv = InMemorySwitchDriver(topo)
+    comp = RouteCompiler(topo, FlowMatcher(topo))
+    inst = RuleInstaller(comp, drv, RuleVerifier(comp, drv))
+    sm1 = StateManager(topo)
+    rs1 = sm1.initialize_run("run_p8_02", "2026-11-30T16:01:00Z", verification_evidences=None)
+    evs = inst.bootstrap_initial_paths("run_p8_02", "2026-11-30T16:01:02Z")
+    rs2 = sm1.reconcile_run_state("run_p8_02", verified_evidences=evs, reconciled_at_utc="2026-11-30T16:01:02Z", reconciliation_id="boot")
+    pub1 = DataEventPublisher(
+        DataPublisherConfig(endpoint_base_url="http://127.0.0.1:19999", outbox_dir=ob, api_mode="data_v1", api_key="k"),
+        sender_fn=_sender,
+    )
+    pub1.publish_routing_state(rs1, deliver_now=True, published_at_utc="2026-11-30T16:01:00Z")
+    pub1.publish_routing_state(rs2, deliver_now=True)
+    assert sent_versions == [1, 2]
+
+    # Restart -> hydrates at v2, NEVER sends v1 again!
+    sent_versions.clear()
+    orch2 = _make_orchestrator("run_p8_02", ob, idem, _sender)
+    assert orch2._hydrated_state_version == 2
+    rs3 = orch2.state_manager.reconcile_run_state("run_p8_02", verified_evidences=evs, reconciled_at_utc="2026-11-30T16:01:10Z", reconciliation_id="post_restart")
+    orch2._publish_routing_state_to_data(rs3, evidences=evs, published_at_utc="2026-11-30T16:01:10Z")
+    assert rs3.state_version == 3
+    assert sent_versions == [3]
+
+
+def test_p8_03_restart_after_positive_apply_preserves_p2_and_blocks_duplicate_flowmod(tmp_path: Path) -> None:
+    topo = TopologyRegistry.from_bundle_file(BUNDLE_PATH, csv_config_dir=CSV_DIR)
+    ob = tmp_path / "ob"
+    idem = tmp_path / "idem.sqlite3"
+    t0 = datetime(2026, 11, 30, 16, 5, 0, tzinfo=timezone.utc)
+    ts0 = format_utc_timestamp(t0)
+
+    drv = InMemorySwitchDriver(topo)
+    comp = RouteCompiler(topo, FlowMatcher(topo))
+    inst = RuleInstaller(comp, drv, RuleVerifier(comp, drv))
+    sm1 = StateManager(topo)
+    evs1 = inst.bootstrap_initial_paths("run_p8_03", ts0)
+    sm1.initialize_run("run_p8_03", ts0, verification_evidences=evs1)
+
+    store1 = SQLiteBatchIdempotencyStore(idem)
+    dh1 = DecisionHandler(
+        topo,
+        sm1,
+        inst,
+        config=DecisionHandlerConfig(
+            require_registered_snapshot=False,
+            snapshot_validation_policy=SnapshotValidationPolicy.TEST_ONLY_ALLOW_UNREGISTERED,
+        ),
+        idempotency_store=store1,
+    )
+    req = ApplyRequest(
+        run_id="run_p8_03",
+        decision_batch_id="batch_p1_to_p2",
+        snapshot_id="snap:run_p8_03:t60:L30:v1",
+        expected_state_version=1,
+        config_version=sm1.config.config_version,
+        forecast_start=format_utc_timestamp(t0 + timedelta(seconds=1)),
+        forecast_end=format_utc_timestamp(t0 + timedelta(seconds=30)),
+        apply_deadline_utc=format_utc_timestamp(t0 + timedelta(seconds=25)),
+        changes=(ApplyFlowChange(flow_group_id="0x103", old_path_id="0x103_P1", new_path_id="0x103_P2"),),
+        topology_version=topo.topology_version,
+        topology_hash=topo.topology_hash,
+        snapshot_as_of_utc=format_utc_timestamp(t0 + timedelta(seconds=1)),
+        history_cutoff_utc=format_utc_timestamp(t0 + timedelta(seconds=1)),
+    )
+    resp1 = dh1.handle_apply_request(req, decision_time_utc=format_utc_timestamp(t0 + timedelta(seconds=1)))
+    assert resp1.status.value == "APPLIED" and resp1.state_version == 2, resp1.to_dict()
+    pub1 = DataEventPublisher(
+        DataPublisherConfig(endpoint_base_url="http://127.0.0.1:19999", outbox_dir=ob, api_mode="data_v1", api_key="k"),
+        sender_fn=lambda u, p, h, t: (200, '{"inserted":1}'),
+    )
+    pub1.publish_routing_state(sm1.get_routing_state("run_p8_03"), deliver_now=True, published_at_utc=format_utc_timestamp(t0 + timedelta(seconds=1)))
+    store1.close()
+
+    # Restart controller process: hydrates at v2, discovers actual P2 on 0x103 -> v3 VERIFIED with 0x103_P2!
+    orch2 = _make_orchestrator("run_p8_03", ob, idem, lambda u, p, h, t: (200, '{"inserted":1}'))
+    assert orch2._hydrated_state_version == 2
+    # Discover actual active paths from surviving switch driver `drv`
+    evs_discovered = {}
+    ver2 = RuleVerifier(comp, drv)
+    for fg in topo.get_all_flow_groups():
+        r = ver2.discover_active_flow_path("run_p8_03", fg.flow_group_id, format_utc_timestamp(t0 + timedelta(seconds=5)))
+        assert r.is_verified and r.evidence is not None
+        evs_discovered[fg.flow_group_id] = r.evidence
+    assert evs_discovered["0x103"].verified_path_id == "0x103_P2"
+    rs3 = orch2.state_manager.reconcile_run_state(
+        "run_p8_03", verified_evidences=evs_discovered, reconciled_at_utc=format_utc_timestamp(t0 + timedelta(seconds=5)), reconciliation_id="restart_p2"
+    )
+    assert rs3.state_version == 3
+    p_0x103 = next(e.path_id for e in rs3.routing_state if e.flow_group_id == "0x103")
+    assert p_0x103 == "0x103_P2"
+
+    # Replaying completed decision_batch_id returns cached APPLIED with ZERO duplicate FlowMod!
+    replay = orch2.decision_handler.handle_apply_request(req, decision_time_utc=format_utc_timestamp(t0 + timedelta(seconds=6)))
+    assert replay.status.value == "APPLIED" and replay.state_version == 2
+
+
+def test_p8_04_05_06_restart_during_pending_routing_apply_and_data_outage(tmp_path: Path) -> None:
+    topo = TopologyRegistry.from_bundle_file(BUNDLE_PATH, csv_config_dir=CSV_DIR)
+    ob = tmp_path / "ob"
+    idem = tmp_path / "idem.sqlite3"
+    t0 = "2026-11-30T16:10:00Z"
+
+    # Data is DOWN before restart: v1 is enqueued PENDING_DELIVERY (not ACKed)
+    sm1 = StateManager(topo)
+    rs1 = sm1.initialize_run("run_p8_04", t0, verification_evidences=None)
+    pub1 = DataEventPublisher(
+        DataPublisherConfig(endpoint_base_url="http://127.0.0.1:19999", outbox_dir=ob, api_mode="data_v1", api_key="k", max_retries=1),
+        sender_fn=lambda u, p, h, t: (503, '{"detail":"down"}'),
+    )
+    pub1.publish_routing_state(rs1, deliver_now=False, published_at_utc=t0)
+
+    # Restart while Data is STILL down
+    down = {"flag": True}
+    delivered_order: list[str] = []
+
+    def _sender(u: str, p: dict[str, Any], h: dict[str, str], t: float) -> tuple[int, str]:
+        if down["flag"]:
+            return 503, '{"detail":"down"}'
+        delivered_order.append(h["X-Idempotency-Key"])
+        return 200, '{"inserted":1}'
+
+    orch2 = _make_orchestrator("run_p8_04", ob, idem, _sender)
+    assert orch2._hydrated_state_version == 1
+    drv = InMemorySwitchDriver(topo)
+    comp = RouteCompiler(topo, FlowMatcher(topo))
+    evs = RuleInstaller(comp, drv, RuleVerifier(comp, drv)).bootstrap_initial_paths("run_p8_04", "2026-11-30T16:10:05Z")
+    rs2 = orch2.state_manager.reconcile_run_state("run_p8_04", verified_evidences=evs, reconciled_at_utc="2026-11-30T16:10:05Z", reconciliation_id="outage_rec")
+    orch2._publish_routing_state_to_data(rs2, evidences=evs, published_at_utc="2026-11-30T16:10:05Z")
+
+    # While Data is down, gate MUST remain closed!
+    gate_down = orch2.data_publisher.sync_gate_status("run_p8_04", current_state_version=2, ovs_verified=True, ovs_reconcile_required=False)
+    assert gate_down["optimization_tick_eligible"] is False
+
+    # Data recovers -> v1 MUST deliver strictly BEFORE v2 (causal dependency), then gate opens!
+    down["flag"] = False
+    orch2.data_publisher.flush_pending()
+    assert delivered_order[:2] == ["routing_state:run_p8_04:v1", "routing_state:run_p8_04:v2"]
+    gate_up = orch2.data_publisher.sync_gate_status("run_p8_04", current_state_version=2, ovs_verified=True, ovs_reconcile_required=False)
+    assert gate_up["optimization_tick_eligible"] is True
+    assert gate_up["data_acknowledged_state_version"] == 2

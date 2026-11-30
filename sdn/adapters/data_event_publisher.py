@@ -30,7 +30,7 @@ import urllib.error
 import urllib.request
 import urllib.parse
 from hashlib import sha256
-from collections import deque
+from collections import OrderedDict, deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
@@ -97,6 +97,7 @@ class DataPublisherConfig:
     priority_scheduling: bool = True
     wake_on_enqueue: bool = True
     max_consecutive_critical: int = 4
+    max_prebuilt_wire_bytes: int = 8 * 1024 * 1024  # Bounded optional wire-bytes cache (8 MiB default)
 
     def __post_init__(self) -> None:
         if self.api_mode not in ("legacy", "data_v1"):
@@ -104,6 +105,10 @@ class DataPublisherConfig:
         if self.max_consecutive_critical < 1:
             raise ValueError(
                 f"max_consecutive_critical must be >= 1, got {self.max_consecutive_critical!r}."
+            )
+        if self.max_prebuilt_wire_bytes < 0:
+            raise ValueError(
+                f"max_prebuilt_wire_bytes must be >= 0, got {self.max_prebuilt_wire_bytes!r}."
             )
 
 
@@ -184,13 +189,12 @@ def _cooperative_sleep(seconds: float) -> None:
     time.sleep(seconds)
 
 
-def _default_http_sender(
+def _send_http_bytes(
     url: str,
-    payload: dict[str, Any],
+    body: bytes,
     headers: dict[str, str],
     timeout_s: float,
 ) -> tuple[int, str]:
-    body = serialize_canonical_json_bytes(payload)
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=timeout_s) as resp:
@@ -200,6 +204,16 @@ def _default_http_sender(
     except urllib.error.HTTPError as exc:
         err_body = exc.read().decode("utf-8", errors="replace")
         return int(exc.code), err_body
+
+
+def _default_http_sender(
+    url: str,
+    payload: dict[str, Any],
+    headers: dict[str, str],
+    timeout_s: float,
+) -> tuple[int, str]:
+    body = serialize_canonical_json_bytes(payload)
+    return _send_http_bytes(url, body, headers, timeout_s)
 
 
 def _spawn_background_worker(fn: Callable[[], None]) -> Any:
@@ -242,6 +256,8 @@ class DataEventPublisher:
         self._decision_lookup_fn = decision_lookup_fn
         self._lock = threading.RLock()
         self._records: dict[str, OutboxEventRecord] = {}
+        self._prebuilt_wire: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
+        self._prebuilt_wire_bytes: int = 0
         self._order: list[str] = []
         self._in_flight_keys: set[str] = set()
         self._pending_audits: dict[str, dict[str, Any]] = {}
@@ -529,6 +545,67 @@ class DataEventPublisher:
             "last_error": None,
         }
 
+    def _append_outbox_record_jsonl(
+        self,
+        path: Optional[Path],
+        rec: OutboxEventRecord,
+        raw_payload_bytes: Optional[bytes] = None,
+    ) -> None:
+        if path is None:
+            return
+        if raw_payload_bytes is None:
+            self._append_jsonl(
+                path,
+                {
+                    "dedup_key": rec.dedup_key,
+                    "event_type": rec.event_type,
+                    "endpoint_path": rec.endpoint_path,
+                    "run_id": rec.run_id,
+                    "enqueued_at_utc": rec.enqueued_at_utc,
+                    "payload": rec.payload,
+                    "depends_on_dedup_key": rec.depends_on_dedup_key,
+                },
+            )
+            return
+        # Reuse pre-serialized canonical UTF-8 payload bytes to avoid a redundant 490 KB json.dumps
+        # while writing a 100% valid, schema-identical JSONL record with fsync().
+        meta_prefix = (
+            '{"dedup_key":' + json.dumps(rec.dedup_key)
+            + ',"depends_on_dedup_key":' + json.dumps(rec.depends_on_dedup_key)
+            + ',"endpoint_path":' + json.dumps(rec.endpoint_path)
+            + ',"enqueued_at_utc":' + json.dumps(rec.enqueued_at_utc)
+            + ',"event_type":' + json.dumps(rec.event_type)
+            + ',"payload":'
+        ).encode("utf-8")
+        meta_suffix = (
+            ',"run_id":' + json.dumps(rec.run_id) + "}\n"
+        ).encode("utf-8")
+        with open(path, "ab") as fp:
+            fp.write(meta_prefix)
+            fp.write(raw_payload_bytes)
+            fp.write(meta_suffix)
+            fp.flush()
+            os.fsync(fp.fileno())
+
+    def _put_prebuilt_wire_locked(self, dedup_key: str, raw_bytes: bytes, digest: str) -> None:
+        cap = int(self._config.max_prebuilt_wire_bytes)
+        entry_len = len(raw_bytes)
+        if cap <= 0 or entry_len > cap:
+            return
+        old = self._prebuilt_wire.pop(dedup_key, None)
+        if old is not None:
+            self._prebuilt_wire_bytes -= len(old[0])
+        while self._prebuilt_wire and (self._prebuilt_wire_bytes + entry_len > cap):
+            _, evicted = self._prebuilt_wire.popitem(last=False)
+            self._prebuilt_wire_bytes -= len(evicted[0])
+        self._prebuilt_wire[dedup_key] = (raw_bytes, digest)
+        self._prebuilt_wire_bytes += entry_len
+
+    def _pop_prebuilt_wire_locked(self, dedup_key: str) -> None:
+        old = self._prebuilt_wire.pop(dedup_key, None)
+        if old is not None:
+            self._prebuilt_wire_bytes -= len(old[0])
+
     def _enqueue(
         self,
         *,
@@ -539,6 +616,8 @@ class DataEventPublisher:
         payload: dict[str, Any],
         deliver_now: bool = False,
         depends_on_dedup_key: Optional[str] = None,
+        raw_wire_bytes: Optional[bytes] = None,
+        content_sha256: Optional[str] = None,
     ) -> PublishResult:
         created_mono = time.monotonic()
         with self._lock:
@@ -563,22 +642,15 @@ class DataEventPublisher:
                 status=DeliveryStatus.PENDING_DELIVERY,
                 depends_on_dedup_key=depends_on_dedup_key,
             )
-            self._records[dedup_key] = rec
-            self._order.append(dedup_key)
             t_fs0 = time.monotonic()
-            self._append_jsonl(
-                self._outbox_file,
-                {
-                    "dedup_key": rec.dedup_key,
-                    "event_type": rec.event_type,
-                    "endpoint_path": rec.endpoint_path,
-                    "run_id": rec.run_id,
-                    "enqueued_at_utc": rec.enqueued_at_utc,
-                    "payload": rec.payload,
-                    "depends_on_dedup_key": rec.depends_on_dedup_key,
-                },
-            )
+            # Write-ahead durability: persist to disk BEFORE updating RAM/cache so a failed
+            # enqueue never leaves orphan records or orphan _prebuilt_wire entries.
+            self._append_outbox_record_jsonl(self._outbox_file, rec, raw_wire_bytes)
             enqueue_end_mono = time.monotonic()
+            self._records[dedup_key] = rec
+            if raw_wire_bytes is not None and content_sha256 is not None:
+                self._put_prebuilt_wire_locked(dedup_key, raw_wire_bytes, content_sha256)
+            self._order.append(dedup_key)
             self._init_trace_locked(
                 dedup_key=dedup_key,
                 event_type=event_type,
@@ -616,12 +688,17 @@ class DataEventPublisher:
     # ------------------------------------------------------------------
 
     def publish_snapshot(
-        self, snapshot: Snapshot, *, deliver_now: bool = False
+        self,
+        snapshot: Snapshot,
+        *,
+        deliver_now: bool = False,
+        already_validated: bool = False,
     ) -> PublishResult:
-        snapshot.validate_contract()
+        if not already_validated:
+            snapshot.validate_contract()
         if self._config.api_mode == "data_v1":
             try:
-                mapped, _raw_bytes, _digest = map_snapshot_to_data_v1(
+                mapped, raw_bytes, digest = map_snapshot_to_data_v1(
                     snapshot,
                     use_traffic_origin_bins=self._config.snapshot_use_traffic_origin_bins,
                 )
@@ -632,6 +709,8 @@ class DataEventPublisher:
                     run_id=snapshot.run_id,
                     payload=mapped,
                     deliver_now=deliver_now,
+                    raw_wire_bytes=raw_bytes,
+                    content_sha256=digest,
                 )
             except DataV1ContractBlockedError as exc:
                 return self._enqueue(
@@ -1141,12 +1220,19 @@ class DataEventPublisher:
 
         url = base_url.rstrip("/") + rec.endpoint_path
         is_v1 = self._config.api_mode == "data_v1"
+        with self._lock:
+            prebuilt = self._prebuilt_wire.get(dedup_key)
+        prebuilt_bytes: Optional[bytes] = prebuilt[0] if prebuilt is not None else None
+        prebuilt_sha: Optional[str] = prebuilt[1] if prebuilt is not None else None
         if is_v1:
-            content_sha = (
-                compute_bytes_sha256(serialize_canonical_json_bytes(rec.payload))
-                if rec.endpoint_path == DATA_V1_ENDPOINT_SNAPSHOTS
-                else None
-            )
+            if rec.endpoint_path == DATA_V1_ENDPOINT_SNAPSHOTS:
+                if prebuilt_sha is not None:
+                    content_sha = prebuilt_sha
+                else:
+                    prebuilt_bytes = serialize_canonical_json_bytes(rec.payload)
+                    content_sha = compute_bytes_sha256(prebuilt_bytes)
+            else:
+                content_sha = None
             headers = build_data_v1_headers(
                 api_key=self._config.api_key or self._config.auth_token,
                 dedup_key=rec.dedup_key,
@@ -1166,14 +1252,20 @@ class DataEventPublisher:
         last_err: Optional[str] = None
         max_tries = max(1, int(self._config.max_retries))
         retry_backoff_ms = 0.0
+        use_prebuilt_http = prebuilt_bytes is not None and self._sender_fn is _default_http_sender
         try:
             for try_idx in range(max_tries):
                 attempts += 1
                 http_t0 = time.monotonic()
                 try:
-                    status_code, body_text = self._sender_fn(
-                        url, rec.payload, headers, self._config.timeout_s
-                    )
+                    if use_prebuilt_http and prebuilt_bytes is not None:
+                        status_code, body_text = _send_http_bytes(
+                            url, prebuilt_bytes, headers, self._config.timeout_s
+                        )
+                    else:
+                        status_code, body_text = self._sender_fn(
+                            url, rec.payload, headers, self._config.timeout_s
+                        )
                     http_t1 = time.monotonic()
                     ack_ok = (
                         is_valid_data_v1_ack(status_code, body_text)
@@ -1197,10 +1289,9 @@ class DataEventPublisher:
                             depends_on_dedup_key=rec.depends_on_dedup_key,
                         )
                         with self._lock:
-                            self._records[dedup_key] = delivered
-                            self._last_successful_delivery_utc = acked_at
-                            self._last_error = None
                             ack_t0 = time.monotonic()
+                            # Write-ahead durable ACK: persist outbox_acked.jsonl BEFORE
+                            # marking DELIVERED or evicting _prebuilt_wire.
                             self._append_jsonl(
                                 self._acked_file,
                                 {
@@ -1211,6 +1302,10 @@ class DataEventPublisher:
                                 },
                             )
                             ack_persist_ms = (time.monotonic() - ack_t0) * 1000.0
+                            self._records[dedup_key] = delivered
+                            self._pop_prebuilt_wire_locked(dedup_key)
+                            self._last_successful_delivery_utc = acked_at
+                            self._last_error = None
                             tr = self._traces.get(dedup_key)
                             if tr is not None:
                                 tr["http_start_mono"] = http_t0

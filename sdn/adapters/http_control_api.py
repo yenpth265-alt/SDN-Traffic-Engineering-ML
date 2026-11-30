@@ -1042,7 +1042,7 @@ class SDNNorthboundHTTPApp:
             )
         self._decision_handler.register_snapshot(snap)
         if self._data_publisher is not None:
-            self._data_publisher.publish_snapshot(snap, deliver_now=False)
+            self._data_publisher.publish_snapshot(snap, deliver_now=False, already_validated=True)
         return self._json_response(start_response, "200 OK", snap.to_dict())
 
     def _handle_apply_status(

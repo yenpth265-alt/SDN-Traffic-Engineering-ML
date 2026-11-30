@@ -30,6 +30,7 @@ import urllib.error
 import urllib.request
 import urllib.parse
 from hashlib import sha256
+from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
@@ -68,6 +69,15 @@ class DeliveryStatus(str, Enum):
     DELIVERED = "DELIVERED"
 
 
+CRITICAL_EVENT_TYPES: frozenset[str] = frozenset(
+    {"RoutingStateSnapshot", "Snapshot", "ApplyResponse"}
+)
+
+
+def _is_critical_event_type(event_type: str) -> bool:
+    return event_type in CRITICAL_EVENT_TYPES
+
+
 @dataclass(frozen=True)
 class DataPublisherConfig:
     """Configuration for `DataEventPublisher`."""
@@ -84,10 +94,17 @@ class DataPublisherConfig:
     api_key: Optional[str] = None  # Role SDN X-API-Key for data_v1 mode (never logged)
     snapshot_use_traffic_origin_bins: bool = True
     max_decision_lookup_404_retries: int = 3
+    priority_scheduling: bool = True
+    wake_on_enqueue: bool = True
+    max_consecutive_critical: int = 4
 
     def __post_init__(self) -> None:
         if self.api_mode not in ("legacy", "data_v1"):
             raise ValueError(f"Unsupported api_mode {self.api_mode!r}; expected 'legacy' or 'data_v1'.")
+        if self.max_consecutive_critical < 1:
+            raise ValueError(
+                f"max_consecutive_critical must be >= 1, got {self.max_consecutive_critical!r}."
+            )
 
 
 @dataclass(frozen=True)
@@ -141,6 +158,15 @@ SenderFn = Callable[[str, dict[str, Any], dict[str, str], float], tuple[int, str
 
 def _utc_now_rfc3339() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _is_eventlet_time_patched() -> bool:
+    try:
+        import eventlet.patcher  # type: ignore[import-not-found]
+
+        return bool(eventlet.patcher.is_monkey_patched("time"))
+    except Exception:
+        return False
 
 
 def _cooperative_sleep(seconds: float) -> None:
@@ -226,10 +252,15 @@ class DataEventPublisher:
         self._pending_audits_file: Optional[Path] = None
         self._pending_audits_resolved_file: Optional[Path] = None
         self._stop_event = threading.Event()
+        self._wake_event = threading.Event()
         self._worker_running: bool = False
         self._worker_expected: bool = bool(self._config.auto_flush)
         self._worker_handle: Any = None
         self._flush_cycles: int = 0
+        self._consecutive_critical_delivered: int = 0
+        self._last_worker_wakeup_mono: Optional[float] = None
+        self._traces: dict[str, dict[str, Any]] = {}
+        self._trace_order: deque[str] = deque(maxlen=512)
         self._last_successful_delivery_utc: Optional[str] = None
         self._last_error: Optional[str] = None
 
@@ -273,6 +304,7 @@ class DataEventPublisher:
         """Gracefully stop the background outbox dispatcher and wait up to `timeout_s`."""
         with self._lock:
             self._stop_event.set()
+            self._wake_event.set()
             handle = self._worker_handle
         if handle is not None:
             join_fn = getattr(handle, "join", None)
@@ -298,8 +330,14 @@ class DataEventPublisher:
 
     def _run_worker_loop(self) -> None:
         interval_s = max(0.02, float(self._config.flush_interval_s))
+        use_native_event_wait = (
+            self._sleep_fn is _cooperative_sleep and not _is_eventlet_time_patched()
+        )
         try:
             while not self._stop_event.is_set():
+                self._wake_event.clear()
+                with self._lock:
+                    self._last_worker_wakeup_mono = time.monotonic()
                 try:
                     self.flush_pending()
                 except Exception as exc:
@@ -307,10 +345,19 @@ class DataEventPublisher:
                         self._last_error = f"WORKER_LOOP_ERROR: {type(exc).__name__}: {exc}"
                 with self._lock:
                     self._flush_cycles += 1
-                # Sleep in small cooperative slices so graceful shutdown is responsive
+                if self._stop_event.is_set() or self._wake_event.is_set():
+                    continue
+                if use_native_event_wait:
+                    self._wake_event.wait(timeout=interval_s)
+                    continue
+                # Cooperative slices for eventlet / custom sleep_fn so wake-on-enqueue & shutdown stay responsive
                 slept = 0.0
-                slice_s = min(0.05, interval_s)
-                while slept < interval_s and not self._stop_event.is_set():
+                slice_s = min(0.005 if self._config.wake_on_enqueue else 0.05, interval_s)
+                while (
+                    slept < interval_s
+                    and not self._stop_event.is_set()
+                    and not self._wake_event.is_set()
+                ):
                     step = min(slice_s, interval_s - slept)
                     self._sleep_fn(step)
                     slept += step
@@ -428,6 +475,60 @@ class DataEventPublisher:
             fp.flush()
             os.fsync(fp.fileno())
 
+    def _init_trace_locked(
+        self,
+        *,
+        dedup_key: str,
+        event_type: str,
+        run_id: str,
+        depends_on_dedup_key: Optional[str],
+        created_mono: float,
+        enqueue_start_mono: float,
+        enqueue_end_mono: float,
+        fsync_ms: float,
+    ) -> None:
+        pending_crit = 0
+        pending_audit = 0
+        for rec in self._records.values():
+            if rec.status == DeliveryStatus.PENDING_DELIVERY:
+                if _is_critical_event_type(rec.event_type):
+                    pending_crit += 1
+                else:
+                    pending_audit += 1
+        if dedup_key not in self._traces:
+            if len(self._trace_order) == self._trace_order.maxlen:
+                evict = self._trace_order.popleft()
+                self._traces.pop(evict, None)
+            self._trace_order.append(dedup_key)
+        self._traces[dedup_key] = {
+            "dedup_key": dedup_key,
+            "event_type": event_type,
+            "priority_class": "CRITICAL" if _is_critical_event_type(event_type) else "AUDIT",
+            "run_id": run_id,
+            "depends_on_dedup_key": depends_on_dedup_key,
+            "queue_depth_at_enqueue": pending_crit + pending_audit,
+            "critical_queue_depth_at_enqueue": pending_crit,
+            "audit_queue_depth_at_enqueue": pending_audit,
+            "created_mono": created_mono,
+            "enqueue_start_mono": enqueue_start_mono,
+            "enqueue_end_mono": enqueue_end_mono,
+            "enqueue_ms": round((enqueue_end_mono - enqueue_start_mono) * 1000.0, 3),
+            "fsync_ms": round(fsync_ms, 3),
+            "worker_wakeup_mono": None,
+            "dequeue_mono": None,
+            "queue_wait_ms": None,
+            "dependency_first_blocked_mono": None,
+            "dependency_blocked_ms": 0.0,
+            "http_start_mono": None,
+            "http_end_mono": None,
+            "http_ms": None,
+            "retry_backoff_ms": 0.0,
+            "ack_persist_ms": None,
+            "attempts": 0,
+            "final_status": DeliveryStatus.PENDING_DELIVERY.value,
+            "last_error": None,
+        }
+
     def _enqueue(
         self,
         *,
@@ -439,6 +540,7 @@ class DataEventPublisher:
         deliver_now: bool = False,
         depends_on_dedup_key: Optional[str] = None,
     ) -> PublishResult:
+        created_mono = time.monotonic()
         with self._lock:
             existing = self._records.get(dedup_key)
             if existing is not None:
@@ -450,6 +552,7 @@ class DataEventPublisher:
                     attempts=existing.attempts,
                     last_error=existing.last_error,
                 )
+            enqueue_start_mono = time.monotonic()
             rec = OutboxEventRecord(
                 dedup_key=dedup_key,
                 event_type=event_type,
@@ -462,6 +565,7 @@ class DataEventPublisher:
             )
             self._records[dedup_key] = rec
             self._order.append(dedup_key)
+            t_fs0 = time.monotonic()
             self._append_jsonl(
                 self._outbox_file,
                 {
@@ -474,6 +578,19 @@ class DataEventPublisher:
                     "depends_on_dedup_key": rec.depends_on_dedup_key,
                 },
             )
+            enqueue_end_mono = time.monotonic()
+            self._init_trace_locked(
+                dedup_key=dedup_key,
+                event_type=event_type,
+                run_id=run_id,
+                depends_on_dedup_key=depends_on_dedup_key,
+                created_mono=created_mono,
+                enqueue_start_mono=enqueue_start_mono,
+                enqueue_end_mono=enqueue_end_mono,
+                fsync_ms=(enqueue_end_mono - t_fs0) * 1000.0,
+            )
+            if self._config.wake_on_enqueue:
+                self._wake_event.set()
 
         if deliver_now or self._config.auto_flush:
             updated = self._deliver_single(dedup_key)
@@ -961,6 +1078,14 @@ class DataEventPublisher:
             if rec.depends_on_dedup_key is not None:
                 dep = self._records.get(rec.depends_on_dedup_key)
                 if dep is None or dep.status != DeliveryStatus.DELIVERED:
+                    now_m = time.monotonic()
+                    tr = self._traces.get(dedup_key)
+                    if tr is not None:
+                        if tr["dependency_first_blocked_mono"] is None:
+                            tr["dependency_first_blocked_mono"] = now_m
+                        tr["dependency_blocked_ms"] = round(
+                            (now_m - tr["dependency_first_blocked_mono"]) * 1000.0, 3
+                        )
                     dep_detail = (
                         f"WAITING_FOR_DEPENDENCY:{rec.depends_on_dedup_key} ({dep.last_error})"
                         if dep is not None and dep.last_error
@@ -1000,6 +1125,19 @@ class DataEventPublisher:
                 self._last_error = "DATA_ENDPOINT_NOT_CONFIGURED"
                 return updated
             self._in_flight_keys.add(dedup_key)
+            dequeue_mono = time.monotonic()
+            tr = self._traces.get(dedup_key)
+            if tr is not None:
+                if tr["dequeue_mono"] is None:
+                    tr["dequeue_mono"] = dequeue_mono
+                    tr["worker_wakeup_mono"] = self._last_worker_wakeup_mono
+                    tr["queue_wait_ms"] = round(
+                        max(0.0, (dequeue_mono - tr["enqueue_end_mono"]) * 1000.0), 3
+                    )
+                if tr["dependency_first_blocked_mono"] is not None:
+                    tr["dependency_blocked_ms"] = round(
+                        max(0.0, (dequeue_mono - tr["dependency_first_blocked_mono"]) * 1000.0), 3
+                    )
 
         url = base_url.rstrip("/") + rec.endpoint_path
         is_v1 = self._config.api_mode == "data_v1"
@@ -1027,13 +1165,16 @@ class DataEventPublisher:
         attempts = rec.attempts
         last_err: Optional[str] = None
         max_tries = max(1, int(self._config.max_retries))
+        retry_backoff_ms = 0.0
         try:
             for try_idx in range(max_tries):
                 attempts += 1
+                http_t0 = time.monotonic()
                 try:
                     status_code, body_text = self._sender_fn(
                         url, rec.payload, headers, self._config.timeout_s
                     )
+                    http_t1 = time.monotonic()
                     ack_ok = (
                         is_valid_data_v1_ack(status_code, body_text)
                         if is_v1
@@ -1059,6 +1200,7 @@ class DataEventPublisher:
                             self._records[dedup_key] = delivered
                             self._last_successful_delivery_utc = acked_at
                             self._last_error = None
+                            ack_t0 = time.monotonic()
                             self._append_jsonl(
                                 self._acked_file,
                                 {
@@ -1068,6 +1210,17 @@ class DataEventPublisher:
                                     "attempts": attempts,
                                 },
                             )
+                            ack_persist_ms = (time.monotonic() - ack_t0) * 1000.0
+                            tr = self._traces.get(dedup_key)
+                            if tr is not None:
+                                tr["http_start_mono"] = http_t0
+                                tr["http_end_mono"] = http_t1
+                                tr["http_ms"] = round((http_t1 - http_t0) * 1000.0, 3)
+                                tr["ack_persist_ms"] = round(ack_persist_ms, 3)
+                                tr["retry_backoff_ms"] = round(retry_backoff_ms, 3)
+                                tr["attempts"] = attempts
+                                tr["final_status"] = DeliveryStatus.DELIVERED.value
+                                tr["last_error"] = None
                         return delivered
                     if 200 <= status_code < 300:
                         last_err = f"INVALID_ACK_BODY_HTTP_{status_code}: {body_text[:160]}"
@@ -1077,10 +1230,13 @@ class DataEventPublisher:
                     if status_code in (401, 403, 409, 422):
                         break
                 except Exception as exc:
+                    http_t1 = time.monotonic()
                     last_err = f"{type(exc).__name__}: {exc}"
 
                 if try_idx + 1 < max_tries and not self._stop_event.is_set():
+                    bo_t0 = time.monotonic()
                     self._sleep_fn(self._config.backoff_base_s * (2**try_idx))
+                    retry_backoff_ms += (time.monotonic() - bo_t0) * 1000.0
 
             still_pending = OutboxEventRecord(
                 dedup_key=rec.dedup_key,
@@ -1097,45 +1253,129 @@ class DataEventPublisher:
             with self._lock:
                 self._records[dedup_key] = still_pending
                 self._last_error = last_err
+                tr = self._traces.get(dedup_key)
+                if tr is not None:
+                    tr["http_start_mono"] = http_t0
+                    tr["http_end_mono"] = http_t1
+                    tr["http_ms"] = round((http_t1 - http_t0) * 1000.0, 3)
+                    tr["retry_backoff_ms"] = round(retry_backoff_ms, 3)
+                    tr["attempts"] = attempts
+                    tr["final_status"] = DeliveryStatus.PENDING_DELIVERY.value
+                    tr["last_error"] = (last_err or "")[:160] or None
             return still_pending
         finally:
             with self._lock:
                 self._in_flight_keys.discard(dedup_key)
 
+    def _select_next_deliverable_key_locked(
+        self, attempted_failed: set[str]
+    ) -> Optional[tuple[str, bool]]:
+        """
+        Select the next deliverable pending outbox key under `self._lock`:
+        - Enforces causal `depends_on_dedup_key` (blocked events are never selected early).
+        - When `priority_scheduling=True`, prioritizes `CRITICAL_EVENT_TYPES`
+          (`RoutingStateSnapshot`, `Snapshot`, `ApplyResponse`) ahead of `AUDIT` events
+          (`RoutingHistory`, `VerificationEvidence`) while preserving FIFO order within
+          each class and enforcing bounded anti-starvation fairness (`max_consecutive_critical`).
+        Returns `(dedup_key, is_critical)` or `None` if no deliverable event remains in this pass.
+        """
+        now_m = time.monotonic()
+        eligible_critical: list[str] = []
+        eligible_audit: list[str] = []
+        eligible_fifo: list[str] = []
+
+        for key in self._order:
+            if key in attempted_failed or key in self._in_flight_keys:
+                continue
+            rec = self._records[key]
+            if rec.status != DeliveryStatus.PENDING_DELIVERY:
+                continue
+            if rec.depends_on_dedup_key is not None:
+                dep = self._records.get(rec.depends_on_dedup_key)
+                if dep is None or dep.status != DeliveryStatus.DELIVERED:
+                    tr = self._traces.get(key)
+                    if tr is not None:
+                        if tr["dependency_first_blocked_mono"] is None:
+                            tr["dependency_first_blocked_mono"] = now_m
+                        tr["dependency_blocked_ms"] = round(
+                            (now_m - tr["dependency_first_blocked_mono"]) * 1000.0, 3
+                        )
+                    continue
+            if not self._config.priority_scheduling:
+                eligible_fifo.append(key)
+                break
+            if _is_critical_event_type(rec.event_type):
+                eligible_critical.append(key)
+            else:
+                eligible_audit.append(key)
+
+        if not self._config.priority_scheduling:
+            if not eligible_fifo:
+                return None
+            chosen = eligible_fifo[0]
+            return chosen, _is_critical_event_type(self._records[chosen].event_type)
+
+        if eligible_critical and eligible_audit:
+            if self._consecutive_critical_delivered >= self._config.max_consecutive_critical:
+                return eligible_audit[0], False
+            return eligible_critical[0], True
+        if eligible_critical:
+            return eligible_critical[0], True
+        if eligible_audit:
+            return eligible_audit[0], False
+        return None
+
     def flush_pending(self) -> dict[str, int]:
         """
         Resolve any pending durable 48-flow audits and attempt bounded delivery for all
         `PENDING_DELIVERY` outbox records, respecting causal `depends_on_dedup_key` ordering
-        (`RoutingState` ACK strictly before `ApplyResult`).
+        (`RoutingState` ACK strictly before `ApplyResult`, `v1` ACK strictly before `v2`)
+        and dependency-aware critical-event priority with bounded audit fairness.
         """
         if self._config.api_mode == "data_v1":
             self._resolve_all_pending_audits()
 
         total_delivered = 0
-        with self._lock:
-            max_passes = max(1, len(self._order) + 1)
-
-        for _ in range(max_passes):
+        attempted_failed: set[str] = set()
+        # Dynamically re-select after every single delivery so newly enqueued critical events
+        # preempt remaining M8 audit backlog immediately after at most 1 in-flight HTTP call.
+        max_steps = max(1, len(self._order) * 4 + 64)
+        steps = 0
+        while steps < max_steps and not self._stop_event.is_set():
+            steps += 1
             with self._lock:
-                pending_keys = [
-                    k for k in self._order if self._records[k].status == DeliveryStatus.PENDING_DELIVERY
-                ]
-            if not pending_keys:
+                picked = self._select_next_deliverable_key_locked(attempted_failed)
+            if picked is None:
                 break
-            delivered_this_pass = 0
-            for key in pending_keys:
-                res = self._deliver_single(key)
-                if res.status == DeliveryStatus.DELIVERED:
-                    delivered_this_pass += 1
-                    total_delivered += 1
-            if delivered_this_pass == 0:
-                break
+            key, is_critical = picked
+            res = self._deliver_single(key)
+            if res.status == DeliveryStatus.DELIVERED:
+                total_delivered += 1
+                with self._lock:
+                    if is_critical:
+                        self._consecutive_critical_delivered += 1
+                    else:
+                        self._consecutive_critical_delivered = 0
+            else:
+                attempted_failed.add(key)
 
         with self._lock:
             still_pending = sum(
                 1 for k in self._order if self._records[k].status == DeliveryStatus.PENDING_DELIVERY
             ) + len(self._pending_audits)
         return {"delivered": total_delivered, "pending": still_pending}
+
+    def get_delivery_trace(self, dedup_key: str) -> Optional[dict[str, Any]]:
+        """Return a copy of non-secret monotonic delivery telemetry for `dedup_key`."""
+        with self._lock:
+            tr = self._traces.get(dedup_key)
+            return dict(tr) if tr is not None else None
+
+    def get_recent_delivery_traces(self, limit: int = 64) -> list[dict[str, Any]]:
+        """Return up to `limit` most recent non-secret delivery telemetry records."""
+        with self._lock:
+            keys = list(self._trace_order)[-max(1, int(limit)):]
+            return [dict(self._traces[k]) for k in keys if k in self._traces]
 
     def get_event(self, dedup_key: str) -> Optional[OutboxEventRecord]:
         with self._lock:

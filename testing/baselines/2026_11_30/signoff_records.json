@@ -1,0 +1,254 @@
+{
+  "schema_version": "qa_signoff_records_v1",
+  "candidate_commit": "4aca4e3dce888f56c961f56b2d3ff697fbb56103",
+  "as_of_date": "2026-11-30",
+  "status": "PENDING",
+  "owner_approvals_for_candidate": 0,
+  "records": [
+    {
+      "role": "Network",
+      "owner": null,
+      "source": "Phản hồi qua QA, rà soát 28/11",
+      "reported_disposition": "APPROVED_TECHNICAL_SCOPE_ONLY",
+      "reviewed_commit": "29b95149e728078fd8f1840ffd021afb37536c7f",
+      "formal_signoff": "NOT_RECEIVED",
+      "current_disposition": "OWNER_PENDING_DELTA",
+      "decisions": [
+        "C01",
+        "C06",
+        "C10",
+        "C11",
+        "C12"
+      ],
+      "cf": [
+        "CF-29",
+        "CF-30",
+        "CF-31",
+        "CF-32"
+      ],
+      "interfaces": [
+        "IF-02",
+        "IF-03",
+        "IF-04",
+        "IF-05",
+        "IF-14",
+        "IF-15"
+      ],
+      "evidence": [
+        "687de7867173a8c48b2f813a16b97d9175fc05f6",
+        "e946eefac3a4076118e9652e496f3cfa592b9caa",
+        "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/46281652583"
+      ],
+      "confirmed_at_utc": null,
+      "approval_link": null
+    },
+    {
+      "role": "Data",
+      "owner": null,
+      "source": "QA chuyển tiếp sự đồng ý baseline QA quyết định",
+      "reported_disposition": "APPROVED_RELAYED",
+      "reviewed_commit": null,
+      "formal_signoff": "IDENTITY_AND_CHECKOUT_PENDING",
+      "current_disposition": "DELTA_PENDING",
+      "decisions": [
+        "C02",
+        "C03",
+        "C05",
+        "C06",
+        "C11",
+        "C13",
+        "C15",
+        "C16"
+      ],
+      "interfaces": [
+        "IF-01",
+        "IF-03",
+        "IF-04",
+        "IF-05",
+        "IF-06",
+        "IF-07",
+        "IF-08",
+        "IF-09",
+        "IF-10",
+        "IF-11",
+        "IF-13",
+        "IF-14"
+      ],
+      "evidence": [
+        "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/46281652583"
+      ],
+      "confirmed_at_utc": null,
+      "approval_link": null
+    },
+    {
+      "role": "ML",
+      "owner": "Team ML",
+      "source": "Phản hồi qua QA",
+      "reported_disposition": "CHANGES_REQUIRED",
+      "reviewed_commit": "9da1570bf2430617dc74aa611896522e8b2ec5e5",
+      "formal_signoff": "NOT_APPROVED",
+      "current_disposition": "H5_LOCAL_CONTRACT_PASS_REPORTED_POSTGRES_AND_SCOPE_PENDING",
+      "decisions": [
+        "C02",
+        "C03",
+        "C07",
+        "C10",
+        "C15"
+      ],
+      "cf": [
+        "CF-19",
+        "CF-20",
+        "CF-21"
+      ],
+      "interfaces": [
+        "IF-08",
+        "IF-09"
+      ],
+      "evidence": [
+        "17442c63580ae3a6184925f5b97b13db81ea96bc",
+        "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/46281652583",
+        "evidence/tc_m05_local_20261130.log"
+      ],
+      "confirmed_at_utc": null,
+      "approval_link": null
+    },
+    {
+      "role": "Optimization",
+      "owner": null,
+      "source": "Phản hồi ngày 28/11 qua QA",
+      "reported_disposition": "CHANGES_REQUIRED",
+      "reviewed_commit": "9da1570bf2430617dc74aa611896522e8b2ec5e5",
+      "formal_signoff": "NOT_APPROVED",
+      "current_disposition": "REMEDIATION_CI_PASS_RECONFIRM",
+      "decisions": [
+        "C02",
+        "C04",
+        "C07",
+        "C08",
+        "C09",
+        "C11",
+        "C13",
+        "C16"
+      ],
+      "cf": [
+        "CF-01",
+        "CF-06",
+        "CF-11",
+        "CF-12",
+        "CF-16",
+        "CF-18",
+        "CF-19",
+        "CF-44",
+        "CF-45"
+      ],
+      "interfaces": [
+        "IF-10",
+        "IF-11",
+        "IF-12"
+      ],
+      "evidence": [
+        "16243e0eff908eb9c100a00d4277ea78d9eb8fce",
+        "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/46281652583"
+      ],
+      "confirmed_at_utc": null,
+      "approval_link": null
+    },
+    {
+      "role": "SDN",
+      "owner": "An – SDN",
+      "source": "Xác nhận được QA chuyển tiếp",
+      "reported_disposition": "APPROVED",
+      "reviewed_commit": "9da1570bf2430617dc74aa611896522e8b2ec5e5",
+      "formal_signoff": "APPROVED_PREVIOUS_CHECKOUT",
+      "current_disposition": "DELTA_RECONFIRM_PENDING",
+      "decisions": [
+        "C01",
+        "C03",
+        "C04",
+        "C05",
+        "C06",
+        "C11",
+        "C12",
+        "C13",
+        "C16"
+      ],
+      "cf": [
+        "CF-02",
+        "CF-03",
+        "CF-05",
+        "CF-21",
+        "CF-26",
+        "CF-27",
+        "CF-28",
+        "CF-35",
+        "CF-37"
+      ],
+      "interfaces": [
+        "IF-02",
+        "IF-05",
+        "IF-06",
+        "IF-07",
+        "IF-08",
+        "IF-12",
+        "IF-13",
+        "IF-14"
+      ],
+      "evidence": [
+        "d7b9bce444ed2cbb41b1ccf33fa498da5484ef81",
+        "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/46281652583"
+      ],
+      "confirmed_at_utc": null,
+      "approval_link": null
+    },
+    {
+      "role": "Runner",
+      "owner": null,
+      "source": null,
+      "reported_disposition": "NOT_RECEIVED",
+      "reviewed_commit": null,
+      "formal_signoff": "NOT_RECEIVED",
+      "current_disposition": "OWNER_PENDING",
+      "decisions": [
+        "C06",
+        "C10",
+        "C13"
+      ],
+      "interfaces": [
+        "IF-01",
+        "IF-02",
+        "IF-10",
+        "IF-12",
+        "IF-14",
+        "IF-15"
+      ],
+      "evidence": [],
+      "confirmed_at_utc": null,
+      "approval_link": null
+    },
+    {
+      "role": "Testing",
+      "owner": null,
+      "source": "Đối chiếu QA mã nguồn, pin, CI",
+      "reported_disposition": "TECHNICAL_VERIFIED",
+      "reviewed_commit": "4aca4e3dce888f56c961f56b2d3ff697fbb56103",
+      "formal_signoff": "PENDING",
+      "current_disposition": "G1_EVIDENCE_PASS",
+      "decisions": [
+        "C09",
+        "C10",
+        "C14"
+      ],
+      "interfaces": [
+        "IF-15"
+      ],
+      "evidence": [
+        "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/46281652583",
+        "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/46281652583/job/141404973647",
+        "evidence/tc_m05_local_20261130.log"
+      ],
+      "confirmed_at_utc": null,
+      "approval_link": null
+    }
+  ],
+  "notes": "No individual date/approval URL was supplied; null is intentional. No inferred signature from commit authors. Data agreement relayed, SDN approved previous checkout only."
+}

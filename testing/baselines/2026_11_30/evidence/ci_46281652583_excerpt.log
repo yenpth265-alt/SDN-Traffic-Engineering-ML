@@ -1,0 +1,25 @@
+# GitHub Actions job 141404973647 — excerpt, exact checkout 4aca4e3
+# Original: https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/46281652583/job/141404973647
+2026-11-29T16:02:13.8051666Z Tested checkout: 4aca4e3dce888f56c961f56b2d3ff697fbb56103
+2026-11-29T16:02:58.1568582Z 302 passed, 7 warnings in 43.51s
+2026-11-29T16:02:58.6287303Z  PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit | sdn_qa
+2026-11-29T16:03:03.0735714Z {"actual": [96, 97], "check": "history at newer as_of and PostgreSQL observations", "expected": [96, 97], "run_id": "qa-contract-cf4a02f7d1454290afcb39f36580590b", "status": "PASS", "test": "test_i02_cutoff_late_missing_and_future_schedule"}
+2026-11-29T16:03:04.5479081Z TC-I02: 95 as-of rows; 96 after refresh; M1–M3 invariant to future schedule
+2026-11-29T16:03:05.9597979Z {"actual": [0, 0], "check": "invalid forecast leaves no batches and no predictions", "expected": [0, 0], "run_id": "qa-contract-ac4adbc011af4882b92880a89c54d94f", "status": "PASS", "test": "test_i03_warmup_and_forecast_horizon"}
+2026-11-29T16:03:06.0662210Z {"actual": [1, 240], "check": "forecast_batches and predictions after replay and conflict", "expected": [1, 240], "run_id": "qa-contract-ac4adbc011af4882b92880a89c54d94f", "status": "PASS", "test": "test_i03_warmup_and_forecast_horizon"}
+2026-11-29T16:03:06.0861680Z TC-I03: cutoff traffic=160, measurement=100; 48 groups × H=5 → 240 rows
+2026-11-29T16:03:07.8906506Z {"actual": [1, 240], "check": "forecast_batches and predictions after replay and conflict", "expected": [1, 240], "run_id": "qa-contract-9db128970a294d95b45c9cf42cbe9f83", "status": "PASS", "test": "test_version_change_deadline_and_apply_replay"}
+2026-11-29T16:03:07.9422259Z {"actual": [0, 0], "check": "control_ticks and decision_batches after expired deadline", "expected": [0, 0], "run_id": "qa-contract-9db128970a294d95b45c9cf42cbe9f83", "status": "PASS", "test": "test_version_change_deadline_and_apply_replay"}
+2026-11-29T16:03:08.2192367Z {"actual": [2, 1, 47], "check": "stored state_version, APPLIED count, KEPT count", "expected": [2, 1, 47], "run_id": "qa-contract-9db128970a294d95b45c9cf42cbe9f83", "status": "PASS", "test": "test_version_change_deadline_and_apply_replay"}
+2026-11-29T16:03:08.2256834Z {"actual": [1, 2], "check": "routing_versions after switch and retries", "expected": [1, 2], "run_id": "qa-contract-9db128970a294d95b45c9cf42cbe9f83", "status": "PASS", "test": "test_version_change_deadline_and_apply_replay"}
+2026-11-29T16:03:08.2603226Z Ran 19 tests in 9.126s
+2026-11-29T16:03:10.4898291Z CF-21 Real PostgreSQL Integration Test for ML L=30 Model: ... ok
+2026-11-29T16:03:11.5717016Z CF-28 Negative Test: ... ok
+2026-11-29T16:03:11.5722486Z Ran 3 tests in 2.492s
+2026-11-29T16:02:58.6284359Z                                                        version                                                        | current_database 
+2026-11-29T16:02:58.6285766Z ----------------------------------------------------------------------------------------------------------------------+------------------
+2026-11-29T16:02:58.6287303Z  PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit | sdn_qa
+2026-11-29T16:02:58.6288485Z (1 row)
+2026-11-29T16:02:58.6288933Z 
+2026-11-29T16:02:58.6611213Z BEGIN
+2026-11-29T16:02:58.6630490Z CREATE TABLE

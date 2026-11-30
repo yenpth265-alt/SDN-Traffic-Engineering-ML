@@ -1,0 +1,15 @@
+# TC-M05 | 2026-11-30 | user-supplied local terminal output
+# Local branch reported: qa/baseline-2026-11-30
+# Source commit reference: 4aca4e3dce888f56c961f56b2d3ff697fbb56103
+# Absolute user path omitted for portability. No other result changed.
+> & $python -m pytest testing/tests/test_baseline_h5_contract.py -v
+============================== test session starts ==============================
+platform win32 -- Python 3.11.15, pytest-8.4.2, pluggy-1.7.0 -- <repo>\.venv-qa\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: <repo>
+plugins: anyio-4.16.0
+collected 1 item
+
+testing/tests/test_baseline_h5_contract.py::test_paired_h1_h5_artifact_and_contract PASSED [100%]
+
+============================== 1 passed in 22.40s ===============================

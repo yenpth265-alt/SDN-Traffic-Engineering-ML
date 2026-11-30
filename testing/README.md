@@ -1,5 +1,9 @@
 # Kiểm thử SDN Traffic Engineering
 
+## Baseline kỹ thuật 30/11/2026 — chờ sign-off
+
+Xem [hồ sơ mốc 30/11](baselines/2026_11_30/README.md), pin `main@4aca4e3`, CI 302 module + 19 Data/QA + 3 SDN PostgreSQL. Đây là phiên bản kỹ thuật mới, formal G1 pending owner và H5 scope; G2 chuẩn bị, không PASS_SYSTEM. Mốc 28/11 dưới đây được giữ nguyên để truy vết. Không thay fixture/runtime hoặc source producer bằng các bản sao QA.
+
 ## Baseline 28/11/2026
 
 Bộ tài liệu đồng bộ QA tại [baseline 28/11/2026](baselines/2026_11_28/README.md), đối chiếu checkout `main@29b95149`.
@@ -31,3 +35,6 @@ Bộ tài liệu đồng bộ QA tại [baseline 28/11/2026](baselines/2026_11_2
 
 Hướng dẫn tái hiện: [workflow PostgreSQL CI](../.github/workflows/postgresql_interface_contracts.yml) và [runbook runtime hiện hành](../integration/orchestration/README.md).
 
+### Bổ sung bằng chứng 30/11
+
+TC-M05 đã PASS local (1/1, 22.40s); [CI nguồn](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/46281652583) không thay đổi. [Evidence TC-M05](baselines/2026_11_30/evidence/tc_m05_local_20261130.log). TC-I06 PostgreSQL chưa chạy; formal gate vẫn PENDING.

@@ -637,6 +637,77 @@ class StateManager:
         self.assert_run_invariants(run_id)
         return self.get_routing_state(run_id)
 
+    def hydrate_existing_run_for_restart(
+        self,
+        run_id: str,
+        *,
+        state_version: int,
+        restarted_at_utc: str,
+        config_version: Optional[str] = None,
+    ) -> RoutingStateSnapshot:
+        """
+        Hydrate an existing run after a full OS-Ken/controller process restart (`REQ-13`, `REQ-16`)
+        from durable local outbox state without resetting `state_version` to 1 or fabricating
+        VERIFIED routes.
+        """
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise StateValidationError("run_id must be a non-empty string.")
+        if run_id in self._runs:
+            raise StateValidationError(f"Run '{run_id}' is already initialized.")
+        if isinstance(state_version, bool) or not isinstance(state_version, int) or state_version < 1:
+            raise StateValidationError(
+                f"Hydrated state_version must be an integer >= 1, got {state_version!r}."
+            )
+
+        norm_ts = format_utc_timestamp(restarted_at_utc)
+        cfg_ver = (config_version or self._config.config_version).strip()
+        all_flows = self._topology.get_all_flow_groups()
+
+        run_state = _RunStateContainer(
+            run_id=run_id,
+            bootstrapped_at_utc=norm_ts,
+            last_transition_at_utc=norm_ts,
+            config_version=cfg_ver,
+            state_version=int(state_version),
+            reconcile_required=True,
+            reconcile_reason="CONTROLLER_PROCESS_RESTART",
+            in_flight_batch_id=None,
+        )
+        for fg in all_flows:
+            fid = fg.flow_group_id
+            run_state.history[fid] = []
+            run_state.uncertainty_gaps[fid] = [
+                UncertaintyGapRecord(
+                    run_id=run_id,
+                    flow_group_id=fid,
+                    lost_confirmation_at_utc=norm_ts,
+                    reason="CONTROLLER_PROCESS_RESTART",
+                    last_known_path_id=None,
+                    batch_id=None,
+                    resolved_at_utc=None,
+                    resolved_path_id=None,
+                )
+            ]
+            run_state.flows[fid] = _MutableFlowRecord(
+                flow_group_id=fid,
+                path_id=None,
+                confirmed_at=None,
+                last_successful_change_at=None,
+                last_optimization_change_at=None,
+                verification_status=VerificationStatus.UNKNOWN,
+                evidence_mode=None,
+            )
+
+        self._runs[run_id] = run_state
+        self._append_event(
+            run_state,
+            event_at_utc=norm_ts,
+            event_type="CONTROLLER_RESTART_HYDRATED",
+            detail={"hydrated_state_version": int(state_version)},
+        )
+        self.assert_run_invariants(run_id)
+        return self.get_routing_state(run_id)
+
     def verify_bootstrap(
         self,
         run_id: str,

@@ -145,31 +145,95 @@ def run_preflight(
     }
 
 
+def _extract_nonneg_int_field(
+    primary: Mapping[str, Any],
+    fallback: Mapping[str, Any],
+    canonical_key: str,
+    legacy_key: str,
+    label: str,
+    reasons: list[str],
+) -> Optional[int]:
+    """
+    Resolve an integer readiness counter preferring `canonical_key`, allowing `legacy_key`
+    only when `canonical_key` is absent. Fails closed on missing, malformed (non-int/bool/negative),
+    or contradictory values between canonical and legacy keys.
+    """
+    src = primary if (canonical_key in primary or legacy_key in primary) else fallback
+    has_canon = canonical_key in src
+    has_legacy = legacy_key in src
+    if not has_canon and not has_legacy:
+        reasons.append(f"{label}_missing")
+        return None
+
+    def _parse_val(key: str) -> Optional[int]:
+        raw = src[key]
+        if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:
+            reasons.append(f"{label}_malformed({key}={raw!r})")
+            return None
+        return raw
+
+    canon_val = _parse_val(canonical_key) if has_canon else None
+    legacy_val = _parse_val(legacy_key) if has_legacy else None
+    if has_canon and has_legacy and canon_val is not None and legacy_val is not None and canon_val != legacy_val:
+        reasons.append(f"{label}_contradictory({canonical_key}={canon_val}, {legacy_key}={legacy_val})")
+        return None
+    return canon_val if has_canon else legacy_val
+
+
 def evaluate_sdn_readiness_payload(health: Mapping[str, Any]) -> tuple[bool, list[str]]:
     """
     Evaluate SDN `GET /health` JSON against CF-27 Runner readiness gates:
-    - 6/6 switches connected
-    - 48/48 flows VERIFIED
-    - reconcile_required == False
-    - data_sync_gate.optimization_tick_eligible == True
+    - 6/6 switches connected (`connected_switch_count`, legacy alias `connected_switches`)
+    - 48/48 flows VERIFIED (`verified_flow_count`, legacy alias `verified_flow_groups`)
+    - reconcile_required == False (strict boolean, no contradictory readiness flags)
+    - data_sync_gate.api_mode == 'data_v1' and optimization_tick_eligible == True
     """
-    reasons: list[str] = []
-    ready_block = health.get("sdn_readiness") or {}
-    if isinstance(ready_block, Mapping) and ready_block:
-        switches = int(ready_block.get("connected_switches", 0) or 0)
-        verified = int(ready_block.get("verified_flow_groups", 0) or 0)
-        reconcile = bool(ready_block.get("reconcile_required", False))
-    else:
-        switches = int(health.get("connected_switches", 0) or 0)
-        verified = int(health.get("verified_flow_groups", 0) or 0)
-        reconcile = bool(health.get("reconcile_required", False))
+    if not isinstance(health, Mapping):
+        return False, ["health_payload_malformed"]
 
-    if switches < 6:
+    reasons: list[str] = []
+    raw_ready = health.get("sdn_readiness")
+    if raw_ready is not None and not isinstance(raw_ready, Mapping):
+        return False, ["sdn_readiness_malformed"]
+    ready_block: Mapping[str, Any] = raw_ready if isinstance(raw_ready, Mapping) else {}
+
+    switches = _extract_nonneg_int_field(
+        ready_block, health, "connected_switch_count", "connected_switches", "switches_connected", reasons
+    )
+    verified = _extract_nonneg_int_field(
+        ready_block, health, "verified_flow_count", "verified_flow_groups", "flows_verified", reasons
+    )
+
+    if switches is not None and switches < 6:
         reasons.append(f"switches_connected={switches}/6")
-    if verified < 48:
+    if verified is not None and verified < 48:
         reasons.append(f"flows_verified={verified}/48")
-    if reconcile:
-        reasons.append("ovs_reconcile_required=true")
+
+    # Reconcile flag check (fail closed if missing, non-bool, True, or contradictory)
+    rec_in_block = "reconcile_required" in ready_block
+    rec_in_top = "reconcile_required" in health
+    if not rec_in_block and not rec_in_top:
+        reasons.append("reconcile_required_missing")
+    else:
+        rb_val = ready_block.get("reconcile_required") if rec_in_block else None
+        top_val = health.get("reconcile_required") if rec_in_top else None
+        if rec_in_block and not isinstance(rb_val, bool):
+            reasons.append(f"sdn_readiness.reconcile_required_malformed({rb_val!r})")
+        if rec_in_top and not isinstance(top_val, bool):
+            reasons.append(f"reconcile_required_malformed({top_val!r})")
+        if rec_in_block and rec_in_top and isinstance(rb_val, bool) and isinstance(top_val, bool) and rb_val != top_val:
+            reasons.append(f"reconcile_required_contradictory(sdn_readiness={rb_val}, top={top_val})")
+        if rb_val is True or top_val is True:
+            reasons.append("ovs_reconcile_required=true")
+
+    # Contradictory boolean summary flags inside sdn_readiness must fail closed
+    if ready_block:
+        if "all_switches_connected" in ready_block and ready_block["all_switches_connected"] is not True:
+            reasons.append(f"sdn_readiness.all_switches_connected={ready_block['all_switches_connected']!r}")
+        if "all_48_verified" in ready_block and ready_block["all_48_verified"] is not True:
+            reasons.append(f"sdn_readiness.all_48_verified={ready_block['all_48_verified']!r}")
+        if "ready" in ready_block and ready_block["ready"] is not True:
+            reasons.append(f"sdn_readiness.ready={ready_block['ready']!r}")
 
     gate = health.get("data_sync_gate")
     if not isinstance(gate, Mapping):
@@ -177,9 +241,16 @@ def evaluate_sdn_readiness_payload(health: Mapping[str, Any]) -> tuple[bool, lis
     else:
         if gate.get("api_mode") != "data_v1":
             reasons.append(f"data_sync_gate.api_mode={gate.get('api_mode')!r}")
-        if not bool(gate.get("optimization_tick_eligible", False)):
+        if gate.get("routing_conflict_detected") is True:
+            reasons.append("data_sync_gate.routing_conflict_detected=true")
+        if gate.get("reconcile_required") is True:
+            reasons.append("data_sync_gate.reconcile_required=true")
+        if gate.get("optimization_tick_eligible") is not True:
+            elig_val = gate.get("optimization_tick_eligible")
+            elig_str = "false" if elig_val is False else repr(elig_val)
             reasons.append(
-                f"optimization_tick_eligible=false (reason={gate.get('optimization_tick_block_reason')!r})"
+                f"optimization_tick_eligible={elig_str} "
+                f"(reason={gate.get('optimization_tick_block_reason')!r})"
             )
     return (len(reasons) == 0), reasons
 

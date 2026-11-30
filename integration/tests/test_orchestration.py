@@ -93,10 +93,12 @@ def test_runner_registers_ticks_drains_and_finalizes_with_controlled_clock(tmp_p
     calls = []
     def data(method, path, body=None):
         calls.append((method, path, body))
-        return {"inserted": 1}
+        return {"status": "ready"} if path == "/health/ready" else {"inserted": 1}
     def sdn(method, path, body=None):
         return {"run_id": "run", "config_version": "v1.0", "topology_hash": "a" * 64,
-                "connected_switches": 6, "verified_flow_groups": 48,
+                "sdn_readiness": {"ready": True, "connected_switch_count": 6, "verified_flow_count": 48,
+                                  "reconcile_required": False, "idempotency_store_durable": True,
+                                  "demand_ledger_durable": True},
                 "data_sync_gate": {"api_mode": "data_v1", "optimization_tick_eligible": True}}
     optimizer = SimpleNamespace(journal_path=tmp_path / "pending.json",
         recover_pending_apply=lambda **kwargs: None,

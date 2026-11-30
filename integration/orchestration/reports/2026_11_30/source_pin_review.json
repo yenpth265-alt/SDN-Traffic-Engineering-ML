@@ -1,0 +1,787 @@
+{
+  "baseline": "4aca4e3dce888f56c961f56b2d3ff697fbb56103",
+  "reviewed_main": "69bf4830568d56496322d0fe5b687b05b004e1f2",
+  "qa_docs_commit": "1f8f6f0ea137281799276d002b622350f5a96c6c",
+  "source_pin_count": 97,
+  "matching_pins": 97,
+  "truncated": false,
+  "source": "GitHub tree metadata; file bytes separately checked where available",
+  "pins": [
+    {
+      "path": ".github/workflows/postgresql_interface_contracts.yml",
+      "expected_git_blob_sha": "82a37d9f5a50664c12c73ff03fc03670e7cf32b5",
+      "actual_git_blob_sha": "82a37d9f5a50664c12c73ff03fc03670e7cf32b5",
+      "expected_bytes": 3372,
+      "actual_bytes": 3372,
+      "match": true
+    },
+    {
+      "path": "configs/experiments/runner_manifest.json",
+      "expected_git_blob_sha": "79098378496f3c67f2dbff9fb0c4c163fa54a77b",
+      "actual_git_blob_sha": "79098378496f3c67f2dbff9fb0c4c163fa54a77b",
+      "expected_bytes": 2011,
+      "actual_bytes": 2011,
+      "match": true
+    },
+    {
+      "path": "configs/experiments/runtime.yaml",
+      "expected_git_blob_sha": "360f23503c9fd5bc35bbcdf4832a99e9fb1cd723",
+      "actual_git_blob_sha": "360f23503c9fd5bc35bbcdf4832a99e9fb1cd723",
+      "expected_bytes": 571,
+      "actual_bytes": 571,
+      "match": true
+    },
+    {
+      "path": "configs/ml/pilot.yaml",
+      "expected_git_blob_sha": "e4e4fc3bd0dc526b0c778399a87281346109f6ae",
+      "actual_git_blob_sha": "e4e4fc3bd0dc526b0c778399a87281346109f6ae",
+      "expected_bytes": 378,
+      "actual_bytes": 378,
+      "match": true
+    },
+    {
+      "path": "configs/ml/selected.yaml",
+      "expected_git_blob_sha": "41f138b9e2b0c25757b84a838744a6c783fc6bcb",
+      "actual_git_blob_sha": "41f138b9e2b0c25757b84a838744a6c783fc6bcb",
+      "expected_bytes": 1627,
+      "actual_bytes": 1627,
+      "match": true
+    },
+    {
+      "path": "configs/ml/training.yaml",
+      "expected_git_blob_sha": "96dfce18760a580aa8c39bacbfc865f3426500e4",
+      "actual_git_blob_sha": "96dfce18760a580aa8c39bacbfc865f3426500e4",
+      "expected_bytes": 519,
+      "actual_bytes": 519,
+      "match": true
+    },
+    {
+      "path": "configs/network/candidate_paths.csv",
+      "expected_git_blob_sha": "b02d38c6bc55d5faeba4ce244afcc9a26753f103",
+      "actual_git_blob_sha": "b02d38c6bc55d5faeba4ce244afcc9a26753f103",
+      "expected_bytes": 6346,
+      "actual_bytes": 6346,
+      "match": true
+    },
+    {
+      "path": "configs/network/config.yaml",
+      "expected_git_blob_sha": "b6c8a0a5aad58c33285e810531be79c8d68bd6e3",
+      "actual_git_blob_sha": "b6c8a0a5aad58c33285e810531be79c8d68bd6e3",
+      "expected_bytes": 1029,
+      "actual_bytes": 1029,
+      "match": true
+    },
+    {
+      "path": "configs/network/flow_groups.csv",
+      "expected_git_blob_sha": "43f6a4bfae6d0f9be5b34d62ab575f98e80c0c32",
+      "actual_git_blob_sha": "43f6a4bfae6d0f9be5b34d62ab575f98e80c0c32",
+      "expected_bytes": 2529,
+      "actual_bytes": 2529,
+      "match": true
+    },
+    {
+      "path": "configs/network/hosts_config.csv",
+      "expected_git_blob_sha": "6ab3ab6815be181e2eaa46dd59bc900b76640523",
+      "actual_git_blob_sha": "6ab3ab6815be181e2eaa46dd59bc900b76640523",
+      "expected_bytes": 320,
+      "actual_bytes": 320,
+      "match": true
+    },
+    {
+      "path": "configs/network/initial_paths.csv",
+      "expected_git_blob_sha": "0b1b3f43244cdc24536831392c7883eb53a05011",
+      "actual_git_blob_sha": "0b1b3f43244cdc24536831392c7883eb53a05011",
+      "expected_bytes": 954,
+      "actual_bytes": 954,
+      "match": true
+    },
+    {
+      "path": "configs/network/links.csv",
+      "expected_git_blob_sha": "b3bce9a5d2cb181f46840394f4fc7e37e06e8eac",
+      "actual_git_blob_sha": "b3bce9a5d2cb181f46840394f4fc7e37e06e8eac",
+      "expected_bytes": 1256,
+      "actual_bytes": 1256,
+      "match": true
+    },
+    {
+      "path": "configs/network/topology_bundle.json",
+      "expected_git_blob_sha": "54419b241201f8ccf8ed5becb37842bc1a80bcb1",
+      "actual_git_blob_sha": "54419b241201f8ccf8ed5becb37842bc1a80bcb1",
+      "expected_bytes": 61938,
+      "actual_bytes": 61938,
+      "match": true
+    },
+    {
+      "path": "configs/optimization/optimization.yaml",
+      "expected_git_blob_sha": "7858ef25379d0302ea04c2b2c814dd4879ee0d83",
+      "actual_git_blob_sha": "7858ef25379d0302ea04c2b2c814dd4879ee0d83",
+      "expected_bytes": 381,
+      "actual_bytes": 381,
+      "match": true
+    },
+    {
+      "path": "data/ingestion/management_api.py",
+      "expected_git_blob_sha": "7c3e46a5fc171a2dcfc27c5c4e3284f84ff4e2ee",
+      "actual_git_blob_sha": "7c3e46a5fc171a2dcfc27c5c4e3284f84ff4e2ee",
+      "expected_bytes": 18321,
+      "actual_bytes": 18321,
+      "match": true
+    },
+    {
+      "path": "data/ingestion/online_api.py",
+      "expected_git_blob_sha": "238956a9c464ecbb96f946b70209f2e5622eb65a",
+      "actual_git_blob_sha": "238956a9c464ecbb96f946b70209f2e5622eb65a",
+      "expected_bytes": 7137,
+      "actual_bytes": 7137,
+      "match": true
+    },
+    {
+      "path": "data/ingestion/online_models.py",
+      "expected_git_blob_sha": "de9a7a3bf58d3b36c76325dea80adabf36d77c58",
+      "actual_git_blob_sha": "de9a7a3bf58d3b36c76325dea80adabf36d77c58",
+      "expected_bytes": 9163,
+      "actual_bytes": 9163,
+      "match": true
+    },
+    {
+      "path": "data/ingestion/online_store.py",
+      "expected_git_blob_sha": "fd73fcafcb112534080857d06446edee2431d55d",
+      "actual_git_blob_sha": "fd73fcafcb112534080857d06446edee2431d55d",
+      "expected_bytes": 25682,
+      "actual_bytes": 25682,
+      "match": true
+    },
+    {
+      "path": "data/ingestion/test_management_api.py",
+      "expected_git_blob_sha": "2a84163ec5364196e1fcb4d45e840ffc9fa7f420",
+      "actual_git_blob_sha": "2a84163ec5364196e1fcb4d45e840ffc9fa7f420",
+      "expected_bytes": 5299,
+      "actual_bytes": 5299,
+      "match": true
+    },
+    {
+      "path": "data/ingestion/test_online_ingestion.py",
+      "expected_git_blob_sha": "d0fc7bdb0da740f839eccf23d736b7a4b06726c5",
+      "actual_git_blob_sha": "d0fc7bdb0da740f839eccf23d736b7a4b06726c5",
+      "expected_bytes": 21259,
+      "actual_bytes": 21259,
+      "match": true
+    },
+    {
+      "path": "data/schemas/002_online_routing.sql",
+      "expected_git_blob_sha": "fd83d7e32d6b6c97fbb66779689a701734a4b16a",
+      "actual_git_blob_sha": "fd83d7e32d6b6c97fbb66779689a701734a4b16a",
+      "expected_bytes": 544,
+      "actual_bytes": 544,
+      "match": true
+    },
+    {
+      "path": "data/schemas/003_forecast_measurement_origin.sql",
+      "expected_git_blob_sha": "03fede8b34b5fb9a5f699bdbbd6a8ccf5fa6816a",
+      "actual_git_blob_sha": "03fede8b34b5fb9a5f699bdbbd6a8ccf5fa6816a",
+      "expected_bytes": 1302,
+      "actual_bytes": 1302,
+      "match": true
+    },
+    {
+      "path": "data/schemas/004_decision_tick_order.sql",
+      "expected_git_blob_sha": "bf4a43de438d4a04a95b62aff799fe318de83894",
+      "actual_git_blob_sha": "bf4a43de438d4a04a95b62aff799fe318de83894",
+      "expected_bytes": 389,
+      "actual_bytes": 389,
+      "match": true
+    },
+    {
+      "path": "data/schemas/schema_postgresql_dbeaver.sql",
+      "expected_git_blob_sha": "da02890cfcbde54fdccb9c2508028acf20cff3f0",
+      "actual_git_blob_sha": "da02890cfcbde54fdccb9c2508028acf20cff3f0",
+      "expected_bytes": 17922,
+      "actual_bytes": 17922,
+      "match": true
+    },
+    {
+      "path": "integration/orchestration/context.py",
+      "expected_git_blob_sha": "65ec11d2768926c41f061d4fd82eaf92ed6d942e",
+      "actual_git_blob_sha": "65ec11d2768926c41f061d4fd82eaf92ed6d942e",
+      "expected_bytes": 5992,
+      "actual_bytes": 5992,
+      "match": true
+    },
+    {
+      "path": "integration/orchestration/README.md",
+      "expected_git_blob_sha": "33791344c7fe0fb65051db0a682ab3284f1b84a7",
+      "actual_git_blob_sha": "33791344c7fe0fb65051db0a682ab3284f1b84a7",
+      "expected_bytes": 6640,
+      "actual_bytes": 6640,
+      "match": true
+    },
+    {
+      "path": "integration/orchestration/runner.py",
+      "expected_git_blob_sha": "6d03fb5beafd00e486e1af4aa336766baae82b60",
+      "actual_git_blob_sha": "6d03fb5beafd00e486e1af4aa336766baae82b60",
+      "expected_bytes": 18264,
+      "actual_bytes": 18264,
+      "match": true
+    },
+    {
+      "path": "ml/deployment.py",
+      "expected_git_blob_sha": "253026188ddfd4d7ecb6fbdf2a77ecd80a04e909",
+      "actual_git_blob_sha": "253026188ddfd4d7ecb6fbdf2a77ecd80a04e909",
+      "expected_bytes": 4012,
+      "actual_bytes": 4012,
+      "match": true
+    },
+    {
+      "path": "ml/inference/__init__.py",
+      "expected_git_blob_sha": "8b137891791fe96927ad78e64b0aad7bded08bdc",
+      "actual_git_blob_sha": "8b137891791fe96927ad78e64b0aad7bded08bdc",
+      "expected_bytes": 1,
+      "actual_bytes": 1,
+      "match": true
+    },
+    {
+      "path": "ml/inference/online.py",
+      "expected_git_blob_sha": "f2570593384540e1d964f99a0d6720a108dbd900",
+      "actual_git_blob_sha": "f2570593384540e1d964f99a0d6720a108dbd900",
+      "expected_bytes": 19818,
+      "actual_bytes": 19818,
+      "match": true
+    },
+    {
+      "path": "ml/inference/predict.py",
+      "expected_git_blob_sha": "1dbee7d2f8e18544244cefca8619137a6eaba63b",
+      "actual_git_blob_sha": "1dbee7d2f8e18544244cefca8619137a6eaba63b",
+      "expected_bytes": 10988,
+      "actual_bytes": 10988,
+      "match": true
+    },
+    {
+      "path": "ml/inference/replay.py",
+      "expected_git_blob_sha": "3efe649f90877ef5b28ba828e5e720fc8714291d",
+      "actual_git_blob_sha": "3efe649f90877ef5b28ba828e5e720fc8714291d",
+      "expected_bytes": 3923,
+      "actual_bytes": 3923,
+      "match": true
+    },
+    {
+      "path": "ml/model_registry.py",
+      "expected_git_blob_sha": "63f6bb15dbcd5a6d856b2374fb57300a72574576",
+      "actual_git_blob_sha": "63f6bb15dbcd5a6d856b2374fb57300a72574576",
+      "expected_bytes": 2868,
+      "actual_bytes": 2868,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H1/deployment.yaml",
+      "expected_git_blob_sha": "15b54280a4438d4cf200e83f52bb3cdc2d683f50",
+      "actual_git_blob_sha": "15b54280a4438d4cf200e83f52bb3cdc2d683f50",
+      "expected_bytes": 1592,
+      "actual_bytes": 1592,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H1/metadata.json",
+      "expected_git_blob_sha": "4f9e09a7896a177975d71728a02eaed6fe6da01e",
+      "actual_git_blob_sha": "4f9e09a7896a177975d71728a02eaed6fe6da01e",
+      "expected_bytes": 2427,
+      "actual_bytes": 2427,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H1/ml_config.json",
+      "expected_git_blob_sha": "990a1121caa7b955d3c19a6286e4902f0cda7236",
+      "actual_git_blob_sha": "990a1121caa7b955d3c19a6286e4902f0cda7236",
+      "expected_bytes": 3228,
+      "actual_bytes": 3228,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H1/MODEL_CARD.md",
+      "expected_git_blob_sha": "3bc9fbd9ed7f768ea043b64ab195be3a44268fb9",
+      "actual_git_blob_sha": "3bc9fbd9ed7f768ea043b64ab195be3a44268fb9",
+      "expected_bytes": 648,
+      "actual_bytes": 648,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H1/model.joblib",
+      "expected_git_blob_sha": "d8ba1ccdea37892292c4a5a835616c409f562732",
+      "actual_git_blob_sha": "d8ba1ccdea37892292c4a5a835616c409f562732",
+      "expected_bytes": 44777494,
+      "actual_bytes": 44777494,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H1/requirements-lock.txt",
+      "expected_git_blob_sha": "dad6aefb95ccda106c996c36082f5e4651a06885",
+      "actual_git_blob_sha": "dad6aefb95ccda106c996c36082f5e4651a06885",
+      "expected_bytes": 89,
+      "actual_bytes": 89,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H1/validation.json",
+      "expected_git_blob_sha": "fde5ca0f9ae641568b1d32e55ddaf9ab7310b77e",
+      "actual_git_blob_sha": "fde5ca0f9ae641568b1d32e55ddaf9ab7310b77e",
+      "expected_bytes": 2133,
+      "actual_bytes": 2133,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H5/.gitattributes",
+      "expected_git_blob_sha": "4f7fc3ef1406bfab189a4a14744c344f36d77d9a",
+      "actual_git_blob_sha": "4f7fc3ef1406bfab189a4a14744c344f36d77d9a",
+      "expected_bytes": 29,
+      "actual_bytes": 29,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H5/deployment.yaml",
+      "expected_git_blob_sha": "9ac885eca6241340a1c45626fd6b5c506ed76a81",
+      "actual_git_blob_sha": "9ac885eca6241340a1c45626fd6b5c506ed76a81",
+      "expected_bytes": 1631,
+      "actual_bytes": 1631,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H5/metadata.json",
+      "expected_git_blob_sha": "2d4f7dc3054ee757209d12c7df30f023700289ee",
+      "actual_git_blob_sha": "2d4f7dc3054ee757209d12c7df30f023700289ee",
+      "expected_bytes": 2470,
+      "actual_bytes": 2470,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H5/ml_config.json",
+      "expected_git_blob_sha": "3cb944f7ca544a681c49a7e914244cd228d9838a",
+      "actual_git_blob_sha": "3cb944f7ca544a681c49a7e914244cd228d9838a",
+      "expected_bytes": 3228,
+      "actual_bytes": 3228,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H5/MODEL_CARD.md",
+      "expected_git_blob_sha": "6d0e2773a31dee19c7743e50db9254f35cb5e481",
+      "actual_git_blob_sha": "6d0e2773a31dee19c7743e50db9254f35cb5e481",
+      "expected_bytes": 659,
+      "actual_bytes": 659,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H5/model.joblib",
+      "expected_git_blob_sha": "2535e92059603126702d7d411b6a8b15067aa1b4",
+      "actual_git_blob_sha": "2535e92059603126702d7d411b6a8b15067aa1b4",
+      "expected_bytes": 91569314,
+      "actual_bytes": 91569314,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H5/requirements-lock.txt",
+      "expected_git_blob_sha": "9a2d881985208be3ae07b0157c75a96b700dc494",
+      "actual_git_blob_sha": "9a2d881985208be3ae07b0157c75a96b700dc494",
+      "expected_bytes": 95,
+      "actual_bytes": 95,
+      "match": true
+    },
+    {
+      "path": "ml/saved_models/offline-L30-H5/validation.json",
+      "expected_git_blob_sha": "6df0af29ff3c0677b321571ed242c6de1625ed10",
+      "actual_git_blob_sha": "6df0af29ff3c0677b321571ed242c6de1625ed10",
+      "expected_bytes": 2737,
+      "actual_bytes": 2737,
+      "match": true
+    },
+    {
+      "path": "network/telemetry/counter_parser.py",
+      "expected_git_blob_sha": "79c91276da6feffbccf5c4a41baf8bc0da4b0620",
+      "actual_git_blob_sha": "79c91276da6feffbccf5c4a41baf8bc0da4b0620",
+      "expected_bytes": 5034,
+      "actual_bytes": 5034,
+      "match": true
+    },
+    {
+      "path": "network/telemetry/telemetry_collector.py",
+      "expected_git_blob_sha": "35bd305bf04775f5e1e56058e1fafb1379ed5b63",
+      "actual_git_blob_sha": "35bd305bf04775f5e1e56058e1fafb1379ed5b63",
+      "expected_bytes": 18732,
+      "actual_bytes": 18732,
+      "match": true
+    },
+    {
+      "path": "network/topology/exporter.py",
+      "expected_git_blob_sha": "df4da37fbfa3c91de100679c0b12d331473bab33",
+      "actual_git_blob_sha": "df4da37fbfa3c91de100679c0b12d331473bab33",
+      "expected_bytes": 7588,
+      "actual_bytes": 7588,
+      "match": true
+    },
+    {
+      "path": "network/topology/topology.py",
+      "expected_git_blob_sha": "73a1460f18c20950fab37752f69441815b30ee14",
+      "actual_git_blob_sha": "73a1460f18c20950fab37752f69441815b30ee14",
+      "expected_bytes": 4114,
+      "actual_bytes": 4114,
+      "match": true
+    },
+    {
+      "path": "network/traffic_generator/common.py",
+      "expected_git_blob_sha": "ee15ed14d371c7991b61d1608a671a8bd4bd75b3",
+      "actual_git_blob_sha": "ee15ed14d371c7991b61d1608a671a8bd4bd75b3",
+      "expected_bytes": 5977,
+      "actual_bytes": 5977,
+      "match": true
+    },
+    {
+      "path": "network/traffic_generator/correlate_traffic.py",
+      "expected_git_blob_sha": "78583540fcbaaaf87d650fce98fcd378baf2082f",
+      "actual_git_blob_sha": "78583540fcbaaaf87d650fce98fcd378baf2082f",
+      "expected_bytes": 26535,
+      "actual_bytes": 26535,
+      "match": true
+    },
+    {
+      "path": "network/traffic_generator/receiver.py",
+      "expected_git_blob_sha": "a9d21b6d2b0b8f9f758d3774ebc95a37620ff90d",
+      "actual_git_blob_sha": "a9d21b6d2b0b8f9f758d3774ebc95a37620ff90d",
+      "expected_bytes": 6603,
+      "actual_bytes": 6603,
+      "match": true
+    },
+    {
+      "path": "network/traffic_generator/sender.py",
+      "expected_git_blob_sha": "63e2453092948e1ff7273a90c47b05fb78b4ab0f",
+      "actual_git_blob_sha": "63e2453092948e1ff7273a90c47b05fb78b4ab0f",
+      "expected_bytes": 20945,
+      "actual_bytes": 20945,
+      "match": true
+    },
+    {
+      "path": "optimization/config_loader.py",
+      "expected_git_blob_sha": "43be25d263579a0a06c86e02b78feeedc165b9a3",
+      "actual_git_blob_sha": "43be25d263579a0a06c86e02b78feeedc165b9a3",
+      "expected_bytes": 3011,
+      "actual_bytes": 3011,
+      "match": true
+    },
+    {
+      "path": "optimization/fixtures/apply_request_reroute.json",
+      "expected_git_blob_sha": "c12616fcc3e85018a62059674edaf3e253bf07da",
+      "actual_git_blob_sha": "c12616fcc3e85018a62059674edaf3e253bf07da",
+      "expected_bytes": 1047,
+      "actual_bytes": 1047,
+      "match": true
+    },
+    {
+      "path": "optimization/fixtures/audit/controller_audit_records.json",
+      "expected_git_blob_sha": "aa36fc2196a87bd8c720ebbc8304b5589f1ec7bf",
+      "actual_git_blob_sha": "aa36fc2196a87bd8c720ebbc8304b5589f1ec7bf",
+      "expected_bytes": 725,
+      "actual_bytes": 725,
+      "match": true
+    },
+    {
+      "path": "optimization/fixtures/audit/decision_batch_audit_reroute.json",
+      "expected_git_blob_sha": "df6e48c5d03e76ffe741a031fbdc0c86524df86c",
+      "actual_git_blob_sha": "df6e48c5d03e76ffe741a031fbdc0c86524df86c",
+      "expected_bytes": 30858,
+      "actual_bytes": 30858,
+      "match": true
+    },
+    {
+      "path": "optimization/fixtures/audit/decision_batch_audit_zero_b.json",
+      "expected_git_blob_sha": "5d4380c76ce81f441ace0a18952543f72a9cf88d",
+      "actual_git_blob_sha": "5d4380c76ce81f441ace0a18952543f72a9cf88d",
+      "expected_bytes": 30805,
+      "actual_bytes": 30805,
+      "match": true
+    },
+    {
+      "path": "optimization/fixtures/decision_batch_wire_reroute.json",
+      "expected_git_blob_sha": "7459f4b41eed7cf861722e4d75c21cecc1c0f025",
+      "actual_git_blob_sha": "7459f4b41eed7cf861722e4d75c21cecc1c0f025",
+      "expected_bytes": 6670,
+      "actual_bytes": 6670,
+      "match": true
+    },
+    {
+      "path": "optimization/fixtures/decision_batch_wire_zero_b.json",
+      "expected_git_blob_sha": "359bb5091dd7cdaf61573c65a346221fa70d8899",
+      "actual_git_blob_sha": "359bb5091dd7cdaf61573c65a346221fa70d8899",
+      "expected_bytes": 6651,
+      "actual_bytes": 6651,
+      "match": true
+    },
+    {
+      "path": "optimization/fixtures/sdn_v14/decision_batch_48_flows.json",
+      "expected_git_blob_sha": "f334943dd8f6354f9620927d51a6c75e0930c2c1",
+      "actual_git_blob_sha": "f334943dd8f6354f9620927d51a6c75e0930c2c1",
+      "expected_bytes": 30672,
+      "actual_bytes": 30672,
+      "match": true
+    },
+    {
+      "path": "optimization/fixtures/sdn_v14/decision_batch_b0_kept.json",
+      "expected_git_blob_sha": "32d742a4577d176accdee46469b248a45a815556",
+      "actual_git_blob_sha": "32d742a4577d176accdee46469b248a45a815556",
+      "expected_bytes": 30635,
+      "actual_bytes": 30635,
+      "match": true
+    },
+    {
+      "path": "optimization/input_validator.py",
+      "expected_git_blob_sha": "d9f3cfb5c940368cbee558c90c40d50a28c96663",
+      "actual_git_blob_sha": "d9f3cfb5c940368cbee558c90c40d50a28c96663",
+      "expected_bytes": 20722,
+      "actual_bytes": 20722,
+      "match": true
+    },
+    {
+      "path": "optimization/load_estimator.py",
+      "expected_git_blob_sha": "84eb7bd66762674a8006966769ced9e8ec6daf05",
+      "actual_git_blob_sha": "84eb7bd66762674a8006966769ced9e8ec6daf05",
+      "expected_bytes": 9260,
+      "actual_bytes": 9260,
+      "match": true
+    },
+    {
+      "path": "optimization/ml_contract.py",
+      "expected_git_blob_sha": "952c34f796ecef0a2cd6ac96ae7e1e0dcd2aded1",
+      "actual_git_blob_sha": "952c34f796ecef0a2cd6ac96ae7e1e0dcd2aded1",
+      "expected_bytes": 2700,
+      "actual_bytes": 2700,
+      "match": true
+    },
+    {
+      "path": "optimization/planner.py",
+      "expected_git_blob_sha": "71a5d6bf31981c48f4310ed89c3c3f7a0e9bc9ec",
+      "actual_git_blob_sha": "71a5d6bf31981c48f4310ed89c3c3f7a0e9bc9ec",
+      "expected_bytes": 28356,
+      "actual_bytes": 28356,
+      "match": true
+    },
+    {
+      "path": "optimization/result_serializer.py",
+      "expected_git_blob_sha": "c14ea7217f2b4833d0f0f8d4ab6189ac3961b970",
+      "actual_git_blob_sha": "c14ea7217f2b4833d0f0f8d4ab6189ac3961b970",
+      "expected_bytes": 18086,
+      "actual_bytes": 18086,
+      "match": true
+    },
+    {
+      "path": "optimization/scripts/export_contract_fixtures.py",
+      "expected_git_blob_sha": "9ba0626760f669b20f28304a566a34f1f94fbfdc",
+      "actual_git_blob_sha": "9ba0626760f669b20f28304a566a34f1f94fbfdc",
+      "expected_bytes": 6554,
+      "actual_bytes": 6554,
+      "match": true
+    },
+    {
+      "path": "optimization/service_client.py",
+      "expected_git_blob_sha": "a6c0c412fb13cf25de2d930fb4730897897c114e",
+      "actual_git_blob_sha": "a6c0c412fb13cf25de2d930fb4730897897c114e",
+      "expected_bytes": 19573,
+      "actual_bytes": 19573,
+      "match": true
+    },
+    {
+      "path": "optimization/tests/test_conflict_regressions.py",
+      "expected_git_blob_sha": "76759840a600a6a1e2ed05f903fb93ffa53e16a4",
+      "actual_git_blob_sha": "76759840a600a6a1e2ed05f903fb93ffa53e16a4",
+      "expected_bytes": 10340,
+      "actual_bytes": 10340,
+      "match": true
+    },
+    {
+      "path": "sdn/adapters/__init__.py",
+      "expected_git_blob_sha": "01a391d786d2f54fc398da4e8e05520235cf0634",
+      "actual_git_blob_sha": "01a391d786d2f54fc398da4e8e05520235cf0634",
+      "expected_bytes": 2697,
+      "actual_bytes": 2697,
+      "match": true
+    },
+    {
+      "path": "sdn/adapters/data_api_v1_adapter.py",
+      "expected_git_blob_sha": "6ca8dff0989b1628aa1a1d85d56f35b353bf4cc1",
+      "actual_git_blob_sha": "6ca8dff0989b1628aa1a1d85d56f35b353bf4cc1",
+      "expected_bytes": 40032,
+      "actual_bytes": 40032,
+      "match": true
+    },
+    {
+      "path": "sdn/adapters/data_demand_history_provider.py",
+      "expected_git_blob_sha": "2e6923401ebc403439a6376eea0b18a7fdd43bb7",
+      "actual_git_blob_sha": "2e6923401ebc403439a6376eea0b18a7fdd43bb7",
+      "expected_bytes": 20788,
+      "actual_bytes": 20788,
+      "match": true
+    },
+    {
+      "path": "sdn/adapters/data_event_publisher.py",
+      "expected_git_blob_sha": "f83393c4d933b2534a4743015c3ebbd1391edb36",
+      "actual_git_blob_sha": "f83393c4d933b2534a4743015c3ebbd1391edb36",
+      "expected_bytes": 54563,
+      "actual_bytes": 54563,
+      "match": true
+    },
+    {
+      "path": "sdn/adapters/http_control_api.py",
+      "expected_git_blob_sha": "dcbd0b6be34fceaad22b73b920ddbb39d94d095d",
+      "actual_git_blob_sha": "dcbd0b6be34fceaad22b73b920ddbb39d94d095d",
+      "expected_bytes": 61938,
+      "actual_bytes": 61938,
+      "match": true
+    },
+    {
+      "path": "sdn/adapters/sqlite_demand_ledger.py",
+      "expected_git_blob_sha": "265b1045268edfda704b67c50a5db2be22d1fec0",
+      "actual_git_blob_sha": "265b1045268edfda704b67c50a5db2be22d1fec0",
+      "expected_bytes": 11276,
+      "actual_bytes": 11276,
+      "match": true
+    },
+    {
+      "path": "sdn/adapters/sqlite_idempotency_store.py",
+      "expected_git_blob_sha": "f6d9a3410e995e7f7c29796d4bf95bc9a63904a4",
+      "actual_git_blob_sha": "f6d9a3410e995e7f7c29796d4bf95bc9a63904a4",
+      "expected_bytes": 7922,
+      "actual_bytes": 7922,
+      "match": true
+    },
+    {
+      "path": "sdn/controller/__init__.py",
+      "expected_git_blob_sha": "afb19bcdf3675e3f04a83421083f27478fd54bb4",
+      "actual_git_blob_sha": "afb19bcdf3675e3f04a83421083f27478fd54bb4",
+      "expected_bytes": 1435,
+      "actual_bytes": 1435,
+      "match": true
+    },
+    {
+      "path": "sdn/controller/decision_handler.py",
+      "expected_git_blob_sha": "d7e5e0e133fddb2de4aa85bb977c8cefb4becf4c",
+      "actual_git_blob_sha": "d7e5e0e133fddb2de4aa85bb977c8cefb4becf4c",
+      "expected_bytes": 46614,
+      "actual_bytes": 46614,
+      "match": true
+    },
+    {
+      "path": "sdn/controller/state_manager.py",
+      "expected_git_blob_sha": "6877bff085363b28350db2e85564738d7aea6ef6",
+      "actual_git_blob_sha": "6877bff085363b28350db2e85564738d7aea6ef6",
+      "expected_bytes": 82353,
+      "actual_bytes": 82353,
+      "match": true
+    },
+    {
+      "path": "sdn/controller/topology_registry.py",
+      "expected_git_blob_sha": "0c4c4a8183e136a8247d5b897b3a7378102764ce",
+      "actual_git_blob_sha": "0c4c4a8183e136a8247d5b897b3a7378102764ce",
+      "expected_bytes": 63948,
+      "actual_bytes": 63948,
+      "match": true
+    },
+    {
+      "path": "sdn/monitoring/__init__.py",
+      "expected_git_blob_sha": "4e862fdeab53e2d9fbc6fbecd11623c8302733a2",
+      "actual_git_blob_sha": "4e862fdeab53e2d9fbc6fbecd11623c8302733a2",
+      "expected_bytes": 629,
+      "actual_bytes": 629,
+      "match": true
+    },
+    {
+      "path": "sdn/monitoring/snapshot_creator.py",
+      "expected_git_blob_sha": "1870aecba4b3213090ec350d14a5bfaac891759f",
+      "actual_git_blob_sha": "1870aecba4b3213090ec350d14a5bfaac891759f",
+      "expected_bytes": 37739,
+      "actual_bytes": 37739,
+      "match": true
+    },
+    {
+      "path": "sdn/schemas/__init__.py",
+      "expected_git_blob_sha": "a2f353274a4f43709d38ac289fd1575bcb0eba0d",
+      "actual_git_blob_sha": "a2f353274a4f43709d38ac289fd1575bcb0eba0d",
+      "expected_bytes": 2378,
+      "actual_bytes": 2378,
+      "match": true
+    },
+    {
+      "path": "sdn/schemas/apply_models.py",
+      "expected_git_blob_sha": "b06d5c001c164504ac5f9841ae1a6b5075dd8155",
+      "actual_git_blob_sha": "b06d5c001c164504ac5f9841ae1a6b5075dd8155",
+      "expected_bytes": 32468,
+      "actual_bytes": 32468,
+      "match": true
+    },
+    {
+      "path": "sdn/schemas/snapshot_models.py",
+      "expected_git_blob_sha": "6a4b05a6e2e833fd2f5584f0af3d0823d4ba5d5e",
+      "actual_git_blob_sha": "6a4b05a6e2e833fd2f5584f0af3d0823d4ba5d5e",
+      "expected_bytes": 36474,
+      "actual_bytes": 36474,
+      "match": true
+    },
+    {
+      "path": "sdn/schemas/state_models.py",
+      "expected_git_blob_sha": "1214b68f365efe2c5654841c4059afba8a221796",
+      "actual_git_blob_sha": "1214b68f365efe2c5654841c4059afba8a221796",
+      "expected_bytes": 32533,
+      "actual_bytes": 32533,
+      "match": true
+    },
+    {
+      "path": "sdn/tests/integration_postgres_v14.py",
+      "expected_git_blob_sha": "ba4cbeee697901a9cdaed46192769aa74d1143ae",
+      "actual_git_blob_sha": "ba4cbeee697901a9cdaed46192769aa74d1143ae",
+      "expected_bytes": 35793,
+      "actual_bytes": 35793,
+      "match": true
+    },
+    {
+      "path": "testing/scripts/capture_contract_fixtures.py",
+      "expected_git_blob_sha": "1e0b5bd64726c31f8f236e03e65361ad91d88fd7",
+      "actual_git_blob_sha": "1e0b5bd64726c31f8f236e03e65361ad91d88fd7",
+      "expected_bytes": 10898,
+      "actual_bytes": 10898,
+      "match": true
+    },
+    {
+      "path": "testing/scripts/generate_ml_data_fixture.py",
+      "expected_git_blob_sha": "c0ad4bfbd0614ad609077108f811cda4481c0555",
+      "actual_git_blob_sha": "c0ad4bfbd0614ad609077108f811cda4481c0555",
+      "expected_bytes": 2671,
+      "actual_bytes": 2671,
+      "match": true
+    },
+    {
+      "path": "testing/scripts/run_benchmarks.py",
+      "expected_git_blob_sha": "afec7541fb161a9c4285e0459bcf86fee0ef5348",
+      "actual_git_blob_sha": "afec7541fb161a9c4285e0459bcf86fee0ef5348",
+      "expected_bytes": 4790,
+      "actual_bytes": 4790,
+      "match": true
+    },
+    {
+      "path": "testing/scripts/run_tests.py",
+      "expected_git_blob_sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "actual_git_blob_sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "expected_bytes": 0,
+      "actual_bytes": 0,
+      "match": true
+    },
+    {
+      "path": "testing/scripts/test_postgresql_contracts.py",
+      "expected_git_blob_sha": "64a4af15d3f3f349dbf82418751b420c467a952b",
+      "actual_git_blob_sha": "64a4af15d3f3f349dbf82418751b420c467a952b",
+      "expected_bytes": 29610,
+      "actual_bytes": 29610,
+      "match": true
+    },
+    {
+      "path": "testing/scripts/validate_results.py",
+      "expected_git_blob_sha": "99005ce6e9eae2a229c063849269e0e36e5311b9",
+      "actual_git_blob_sha": "99005ce6e9eae2a229c063849269e0e36e5311b9",
+      "expected_bytes": 8457,
+      "actual_bytes": 8457,
+      "match": true
+    }
+  ]
+}

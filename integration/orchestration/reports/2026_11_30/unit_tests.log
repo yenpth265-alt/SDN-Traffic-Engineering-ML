@@ -1,0 +1,19 @@
+test_delivery_invalid (integration.tests.test_runner_preparation.PreparationTests.test_delivery_invalid) ... ok
+test_delivery_modes (integration.tests.test_runner_preparation.PreparationTests.test_delivery_modes) ... ok
+test_duplicate_id (integration.tests.test_runner_preparation.PreparationTests.test_duplicate_id) ... ok
+test_h1_h5_pair (integration.tests.test_runner_preparation.PreparationTests.test_h1_h5_pair) ... ok
+test_h5_is_experimental_m3 (integration.tests.test_runner_preparation.PreparationTests.test_h5_is_experimental_m3) ... ok
+test_invalid_oracle_mode (integration.tests.test_runner_preparation.PreparationTests.test_invalid_oracle_mode) ... ok
+test_invalid_origins (integration.tests.test_runner_preparation.PreparationTests.test_invalid_origins) ... ok
+test_mismatched_seed (integration.tests.test_runner_preparation.PreparationTests.test_mismatched_seed) ... ok
+test_runtime_mutation (integration.tests.test_runner_preparation.PreparationTests.test_runtime_mutation) ... ok
+test_schedule_mutation (integration.tests.test_runner_preparation.PreparationTests.test_schedule_mutation) ... ok
+test_sdn_gate_fail_closed (integration.tests.test_runner_preparation.PreparationTests.test_sdn_gate_fail_closed) ... ok
+test_sdn_real_health_shape (integration.tests.test_runner_preparation.PreparationTests.test_sdn_real_health_shape) ... ok
+test_tampered_horizon (integration.tests.test_runner_preparation.PreparationTests.test_tampered_horizon) ... ok
+test_unbound_actual_origins_keep_hash (integration.tests.test_runner_preparation.PreparationTests.test_unbound_actual_origins_keep_hash) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 1.979s
+
+OK

@@ -23,7 +23,9 @@ from ml.inference.online import DataApiClient, OnlineForecastRunner
 from optimization.config_loader import load_optimization_config
 from optimization.planner import OptimizationController
 from optimization.service_client import OptimizationServiceClient
-from sdn.scripts.preflight_and_launch_v14 import evaluate_sdn_readiness_payload
+from integration.orchestration.preflight import evaluate_sdn_health
+from integration.orchestration.run_manifest import SCHEMA, validate_plan
+from integration.orchestration.network_delivery import prepare_network_delivery
 
 
 class JsonHTTP:
@@ -156,13 +158,14 @@ class ClosedLoopRunner:
         self.registered = False
 
     def preflight(self):
-        self.data("GET", "/health/ready")
-        self.data("POST", "/v1/runs", self.run_info)
+        require(self.data("GET", "/health/ready").get("status") == "ready", "Data not ready")
+        ack = self.data("POST", "/v1/runs", self.run_info)
+        require(type(ack.get("inserted")) is int and ack["inserted"] in (0, 1), "Invalid RunCreate ACK")
         self.registered = True
         deadline = time.monotonic() + self.readiness_timeout_s
         while True:
             ready = self.sdn("GET", "/health")
-            ok, reasons = evaluate_sdn_readiness_payload(ready)
+            ok, reasons = evaluate_sdn_health(ready)
             if ok:
                 break
             require(time.monotonic() < deadline, "SDN not ready: " + "; ".join(reasons))
@@ -293,13 +296,24 @@ def main():
     parser.add_argument("--profile", type=Path, default=Path("configs/experiments/runtime.yaml"))
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
+    manifest = json.loads(args.manifest.read_bytes())
     profile = yaml.safe_load(args.profile.read_text(encoding="utf-8"))
+    if manifest.get("schema_version") == SCHEMA:
+        require(manifest.get("origin_state") == "LAUNCHER_UTC", "Bind real UTC origins before Runner")
+        require(validate_plan(Path.cwd(), manifest) == profile, "Use manifest-bound runtime profile")
+        if args.execute:
+            require(manifest["execution_mode"] == "integration", "Only integration may execute closed loop")
+            d = manifest["delivery"]
+            prepare_network_delivery("integration", profile["data_base_url"],
+                                     d["release_url"], d["telemetry_url"], os.environ)
+            require(manifest["git_commit"] == subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+                    "Manifest Git checkout mismatch")
     require(profile["first_tick_policy"] == "wait_for_measurement_history" and profile["fallback_policy"] == "skip",
             "This Runner profile supports waiting for complete measurement history and skipping invalid ticks")
     selected = verify_deployment(profile["ml_deployment_config"])
     topology = json.loads(Path(profile["network_config_dir"], "topology_bundle.json").read_bytes())
     network = yaml.safe_load(Path(profile["network_config_dir"], "config.yaml").read_text(encoding="utf-8"))
-    run = manifest_to_run(json.loads(args.manifest.read_bytes()), topology, selected,
+    run = manifest_to_run(manifest, topology, selected,
                           git_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                           config_version=network["config_version"])
     if not args.execute:

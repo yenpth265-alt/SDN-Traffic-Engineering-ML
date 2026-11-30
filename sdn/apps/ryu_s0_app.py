@@ -1111,6 +1111,13 @@ class S0ControllerOrchestrator:
                     self._readiness_state = S0ReadinessState.VERIFICATION_PENDING
                 current_readiness = self._readiness_state
 
+            if rules_installed_ok:
+                self._publish_routing_state_to_data(
+                    snap,
+                    evidences=install_rep.verified_evidences if all_48_verified else None,
+                    published_at_utc=ts,
+                )
+
             pingall_inter_edge = bool(rules_installed_ok)
             pingall_full = bool(
                 rules_installed_ok
@@ -1367,7 +1374,56 @@ class S0ControllerOrchestrator:
             with self._lock:
                 self._readiness_state = S0ReadinessState.VERIFIED
                 self._bootstrapped = True
+            self._publish_routing_state_to_data(snap, evidences=evidences, published_at_utc=ts)
             return snap
+
+    def _publish_routing_state_to_data(
+        self,
+        routing_snap: RoutingStateSnapshot,
+        *,
+        evidences: Optional[Mapping[str, VerificationEvidence]] = None,
+        published_at_utc: Optional[str] = None,
+    ) -> None:
+        """
+        Publish `RoutingState` (initial pending v1 UNKNOWN or verified v1/v2+ VERIFIED)
+        through the durable `DataEventPublisher` outbox in strict version order, plus
+        M8 `RoutingHistory` / `VerificationEvidence` events once verified.
+        Never fabricates ACK or VERIFIED evidence, and never crashes S0/OVS if Data is down.
+        """
+        pub = self._data_publisher
+        if pub is None:
+            return
+        try:
+            dep_key: Optional[str] = None
+            if routing_snap.state_version > 1:
+                prev_key = f"routing_state:{routing_snap.run_id}:v{routing_snap.state_version - 1}"
+                if prev_key in pub._records:
+                    dep_key = prev_key
+            pub.publish_routing_state(
+                routing_snap,
+                deliver_now=True,
+                published_at_utc=published_at_utc,
+                depends_on_dedup_key=dep_key,
+            )
+            if not routing_snap.reconcile_required and routing_snap.routing_state_complete:
+                intervals = self._state_manager.get_routing_history(routing_snap.run_id)
+                if intervals:
+                    pub.publish_routing_history(
+                        routing_snap.run_id,
+                        routing_snap.state_version,
+                        intervals,
+                        deliver_now=False,
+                    )
+                if evidences:
+                    for fid in sorted(evidences.keys(), key=lambda x: int(x, 16)):
+                        pub.publish_verification_evidence(
+                            routing_snap.run_id,
+                            evidences[fid],
+                            deliver_now=False,
+                        )
+        except Exception:
+            # Never fail live switch verification if Data API is temporarily unreachable.
+            pass
 
     def reconcile_after_reconnect_or_traffic(
         self, *, reconciled_at_utc: Optional[str] = None

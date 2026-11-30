@@ -535,12 +535,19 @@ class DataEventPublisher:
         )
 
     def publish_routing_state(
-        self, routing_state: RoutingStateSnapshot, *, deliver_now: bool = False
+        self,
+        routing_state: RoutingStateSnapshot,
+        *,
+        deliver_now: bool = False,
+        published_at_utc: Optional[str] = None,
+        depends_on_dedup_key: Optional[str] = None,
     ) -> PublishResult:
         if hasattr(routing_state, "validate_contract"):
             routing_state.validate_contract()  # type: ignore[attr-defined]
         if self._config.api_mode == "data_v1":
-            mapped = map_routing_state_to_data_v1(routing_state)
+            mapped = map_routing_state_to_data_v1(
+                routing_state, published_at_utc=published_at_utc
+            )
             return self._enqueue(
                 dedup_key=f"routing_state:{routing_state.run_id}:v{routing_state.state_version}",
                 event_type="RoutingStateSnapshot",
@@ -548,6 +555,7 @@ class DataEventPublisher:
                 run_id=routing_state.run_id,
                 payload=mapped,
                 deliver_now=deliver_now,
+                depends_on_dedup_key=depends_on_dedup_key,
             )
         return self._enqueue(
             dedup_key=f"routing_state:{routing_state.run_id}:v{routing_state.state_version}",
@@ -556,6 +564,7 @@ class DataEventPublisher:
             run_id=routing_state.run_id,
             payload=routing_state.to_dict(),
             deliver_now=deliver_now,
+            depends_on_dedup_key=depends_on_dedup_key,
         )
 
     def publish_routing_history(

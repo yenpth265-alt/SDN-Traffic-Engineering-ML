@@ -126,14 +126,21 @@ def _map_route_entry(entry: RoutingStateEntry) -> dict[str, Any]:
     `verified == (path_id is not None) == (confirmed_at_utc is not None)`.
     """
     v_status = entry.verification_status.value
+    is_unverified_bootstrap = v_status == VerificationStatus.UNVERIFIED.value
+    if is_unverified_bootstrap:
+        # Data API v1 Route Literal is {"VERIFIED", "UNKNOWN", "INCONSISTENT"}.
+        # Unverified bootstrap routes have not yet been confirmed on the data plane,
+        # so map UNVERIFIED -> UNKNOWN with path_id=None and confirmed_at_utc=None
+        # (never fabricate VERIFIED or a confirmed path).
+        v_status = VerificationStatus.UNKNOWN.value
     if v_status not in _ALLOWED_ROUTE_VERIFICATION_STATUSES:
         raise DataV1MappingError(
             f"Unsupported verification_status {v_status!r} for flow '{entry.flow_group_id}' "
             f"in Data API v1 Route model."
         )
     verified = v_status == VerificationStatus.VERIFIED.value
-    path_id = entry.path_id
-    confirmed_at = entry.confirmed_at
+    path_id = None if is_unverified_bootstrap else entry.path_id
+    confirmed_at = None if is_unverified_bootstrap else entry.confirmed_at
 
     if verified:
         if path_id is None or confirmed_at is None:

@@ -272,6 +272,16 @@ def map_snapshot_to_data_v1(
             f"measurement_started_at_utc - traffic_started_at_utc ({warmup_bins * delta_s}s)."
         )
 
+    fmt_cache: dict[str, str] = {}
+
+    def _fmt(ts: str) -> str:
+        cached = fmt_cache.get(ts)
+        if cached is not None:
+            return cached
+        res = _format_utc(ts)
+        fmt_cache[ts] = res
+        return res
+
     history_rows: list[dict[str, Any]] = []
     for item in snapshot.history:
         is_missing_evidence = (
@@ -302,11 +312,11 @@ def map_snapshot_to_data_v1(
             {
                 "flow_group_id": item.flow_group_id,
                 "bin_index": int(item.bin_index),
-                "window_start_utc": _format_utc(item.window_start_utc),
-                "window_end_utc": _format_utc(item.window_end_utc),
+                "window_start_utc": _fmt(item.window_start_utc),
+                "window_end_utc": _fmt(item.window_end_utc),
                 "requested_mbps": float(item.requested_mbps) if item.requested_mbps is not None else None,
-                "released_at_utc": _format_utc(item.released_at_utc) if item.released_at_utc is not None else None,
-                "available_at_utc": _format_utc(item.available_at_utc) if item.available_at_utc is not None else None,
+                "released_at_utc": _fmt(item.released_at_utc) if item.released_at_utc is not None else None,
+                "available_at_utc": _fmt(item.available_at_utc) if item.available_at_utc is not None else None,
                 "valid": bool(item.valid),
                 # Per online_store.py:365-370, when Data has no row for (flow, bin), all
                 # evidence fields including reason MUST be None; when Data has a row with

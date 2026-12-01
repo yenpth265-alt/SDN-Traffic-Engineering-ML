@@ -1503,6 +1503,7 @@ class DataEventPublisher:
         best_sv = 0
         best_hist_sv = 0
         best_hist_intervals: list[dict[str, Any]] = []
+        routing_batches: list[tuple[int, dict[str, Any], str]] = []
         with self._lock:
             for rec in self._records.values():
                 if rec.run_id != run_id:
@@ -1511,6 +1512,8 @@ class DataEventPublisher:
                     raw_sv = rec.payload.get("state_version")
                     if isinstance(raw_sv, bool) or not isinstance(raw_sv, int) or raw_sv < 1:
                         continue
+                    pub_ts = str(rec.payload.get("published_at_utc") or rec.enqueued_at_utc)
+                    routing_batches.append((raw_sv, rec.payload, pub_ts))
                     if raw_sv >= best_sv:
                         best_sv = raw_sv
                         best = {
@@ -1519,7 +1522,7 @@ class DataEventPublisher:
                             "dedup_key": rec.dedup_key,
                             "acked": (rec.status == DeliveryStatus.DELIVERED),
                             "status": rec.status.value,
-                            "published_at_utc": rec.payload.get("published_at_utc") or rec.enqueued_at_utc,
+                            "published_at_utc": pub_ts,
                         }
                 elif rec.event_type == "RoutingHistory":
                     detail = rec.payload.get("detail") if isinstance(rec.payload.get("detail"), dict) else rec.payload
@@ -1530,6 +1533,55 @@ class DataEventPublisher:
                             best_hist_sv = h_sv
                             best_hist_intervals = list(ivs)
         if best is not None:
+            if not best_hist_intervals or best_hist_sv < best_sv:
+                # Reconstruct exact routing_history intervals from persisted RoutingStateSnapshot
+                # sequence (identical to Data online_store.py:197-212) so post-restart snapshots
+                # always match Data public.routing_history even when RoutingHistory audit lags.
+                routing_batches.sort(key=lambda item: item[0])
+                reconstructed_by_flow: dict[str, list[dict[str, Any]]] = {}
+                prev_by_flow: dict[str, tuple[Optional[str], Optional[str]]] = {}
+                for sv, payload, pub_ts in routing_batches:
+                    rows = (
+                        payload.get("rows")
+                        if isinstance(payload.get("rows"), list)
+                        else payload.get("routing_state")
+                    )
+                    if not isinstance(rows, list):
+                        continue
+                    for row in rows:
+                        if not isinstance(row, dict):
+                            continue
+                        fid = row.get("flow_group_id")
+                        if not isinstance(fid, str):
+                            continue
+                        pid = row.get("path_id")
+                        confirmed = row.get("confirmed_at_utc") if "confirmed_at_utc" in row else row.get("confirmed_at")
+                        prev_pair = prev_by_flow.get(fid)
+                        if prev_pair == (pid, confirmed):
+                            continue
+                        boundary = confirmed or pub_ts
+                        flow_ivs = reconstructed_by_flow.setdefault(fid, [])
+                        if flow_ivs and flow_ivs[-1]["valid_to"] is None:
+                            flow_ivs[-1]["valid_to"] = boundary
+                        if pid is not None:
+                            flow_ivs.append(
+                                {
+                                    "run_id": run_id,
+                                    "flow_group_id": fid,
+                                    "path_id": pid,
+                                    "valid_from": boundary,
+                                    "valid_to": None,
+                                    "status": "INITIAL" if sv <= 1 else "RECONCILED",
+                                    "batch_id": None,
+                                    "evidence_mode": "LIVE_OVS",
+                                }
+                            )
+                        prev_by_flow[fid] = (pid, confirmed)
+                best_hist_intervals = [
+                    iv
+                    for fid in sorted(reconstructed_by_flow.keys())
+                    for iv in reconstructed_by_flow[fid]
+                ]
             best["routing_history_intervals"] = best_hist_intervals
         return best
 

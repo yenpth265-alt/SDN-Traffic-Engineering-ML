@@ -488,14 +488,20 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
     def status_summary(self) -> dict[str, Any]:
         """Safe diagnostic status summary (never includes `api_key`)."""
         with self._lock:
+            configured = bool(self._config.endpoint_base_url)
+            healthy = bool(self._is_healthy) and self._last_error is None
             return {
                 "provider_name": self._provider_name,
                 "demand_channel_status": self._demand_channel_status,
                 "endpoint_base_url": self._config.endpoint_base_url,
                 "api_key_configured": bool(self._config.api_key),
+                "durable": configured,
+                "durable_storage_configured": configured,
+                "dependency_reachable": configured and healthy,
+                "dependency_health_verified": configured and healthy and self._fetch_count > 0,
                 "timeout_s": float(self._config.timeout_s),
-                "is_healthy": bool(self._is_healthy),
-                "healthy": bool(self._is_healthy),
+                "is_healthy": healthy,
+                "healthy": healthy,
                 "last_http_status": self._last_http_status,
                 "last_reason_code": self._last_reason_code,
                 "last_error": self._last_error,
@@ -503,7 +509,6 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
                 "fetch_count": int(self._fetch_count),
                 "error_count": int(self._error_count),
                 "cached_runs": sorted(self._cached_by_run.keys()),
-                "durable": False,
                 "external_durable_owner": "DATA_POSTGRESQL",
                 "source_mode": "data_v1",
             }

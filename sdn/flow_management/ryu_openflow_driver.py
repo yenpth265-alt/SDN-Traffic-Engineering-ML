@@ -630,7 +630,9 @@ class RyuOpenFlowDriver(SwitchDriverProtocol):
             inj_seed = inj_fm.get("fault_seed")
             if inj_id in ("F10", "F11"):
                 err = f"{inj_id}_INJECTED_FLOWMOD_REJECT_SEED_{inj_seed}"
-                xid_rej = self._next_xid(dp)
+                with self._lock:
+                    self._xid_counter += 1
+                    xid_rej = self._xid_counter
                 self._record_log(
                     op_type="FLOW_MOD",
                     xid=xid_rej,
@@ -815,7 +817,9 @@ class RyuOpenFlowDriver(SwitchDriverProtocol):
 
         inj_bar = self._consume_test_only_fault("BARRIER", dpid=dpid, phase=phase)
         if inj_bar is not None:
-            xid_to = self._next_xid(dp)
+            with self._lock:
+                self._xid_counter += 1
+                xid_to = self._xid_counter
             err = f"F09_INJECTED_BARRIER_TIMEOUT_DPID_{dpid}_SEED_{inj_bar.get('fault_seed')}"
             self._record_log(
                 op_type="BARRIER",
@@ -984,9 +988,12 @@ class RyuOpenFlowDriver(SwitchDriverProtocol):
         )
         if inj_fs is not None:
             err = f"F09_INJECTED_FLOWSTATS_TIMEOUT_DPID_{dpid}_SEED_{inj_fs.get('fault_seed')}"
+            with self._lock:
+                self._xid_counter += 1
+                xid_fs = self._xid_counter
             self._record_log(
                 op_type="FLOW_STATS",
-                xid=self._next_xid(dp),
+                xid=xid_fs,
                 dpid=dpid,
                 switch_id=switch_id,
                 phase=SwitchPhaseTag.VERIFICATION,

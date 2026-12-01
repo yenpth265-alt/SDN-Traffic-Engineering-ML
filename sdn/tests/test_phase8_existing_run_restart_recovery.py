@@ -360,3 +360,56 @@ def test_p8_07_restart_preserves_and_closes_prior_routing_history_for_data_consi
     assert (h_as_of[0].path_id, h_as_of[0].valid_from, h_as_of[0].valid_to) == ("0x103_P1", t_boot, t_apply)
     assert (h_as_of[1].path_id, h_as_of[1].valid_from, h_as_of[1].valid_to) == ("0x103_P2", t_apply, t_rec)
     assert (h_as_of[2].path_id, h_as_of[2].valid_from, h_as_of[2].valid_to) == ("0x103_P2", t_rec, None)
+
+
+def test_p8_08_switch_disconnect_publishes_unknown_version_so_reconnect_v4_unblocks_gate(tmp_path: Path) -> None:
+    """
+    Regression test for live e1 disconnect/reconnect deadlock:
+    When a switch disconnects after v2 VERIFIED, on_switch_disconnected() increments
+    state_version 2 -> 3 (UNKNOWN) and MUST publish v3 to DataEventPublisher so that
+    post-reconnect reconciliation v4 VERIFIED (which depends_on v3) delivers to Data
+    and reopens optimization_tick_eligible cleanly.
+    """
+    topo = TopologyRegistry.from_bundle_file(BUNDLE_PATH, csv_config_dir=CSV_DIR)
+    ob = tmp_path / "ob"
+    idem = tmp_path / "idem.sqlite3"
+    sent_versions: list[int] = []
+
+    def _sender(u: str, p: dict[str, Any], h: dict[str, str], t: float) -> tuple[int, str]:
+        if "/sdn/routing" in u:
+            sent_versions.append(int(p["state_version"]))
+        return 200, '{"inserted":1}'
+
+    orch = _make_orchestrator("run_p8_08", ob, idem, _sender)
+    # Register all 6 switches on the driver and initialize v1 -> v2 VERIFIED
+    for sw in topo.get_all_switches():
+        orch.driver.register_datapath(type("DP", (), {"id": sw.dpid})())
+    t0 = "2026-11-30T16:30:00Z"
+    t1 = "2026-11-30T16:30:02Z"
+    rs1 = orch.state_manager.initialize_run("run_p8_08", t0, verification_evidences=None)
+    orch._run_initialized = True
+    orch._publish_routing_state_to_data(rs1, published_at_utc=t0)
+    drv = InMemorySwitchDriver(topo)
+    comp = RouteCompiler(topo, FlowMatcher(topo))
+    evs_v2 = RuleInstaller(comp, drv, RuleVerifier(comp, drv)).bootstrap_initial_paths("run_p8_08", t1)
+    rs2 = orch.state_manager.reconcile_run_state("run_p8_08", verified_evidences=evs_v2, reconciled_at_utc=t1, reconciliation_id="boot")
+    orch._publish_routing_state_to_data(rs2, evidences=evs_v2, published_at_utc=t1)
+    assert sent_versions == [1, 2]
+
+    # Disconnect e1 (dpid=1) -> MUST advance to v3 UNKNOWN AND publish v3 to Data!
+    assert orch.on_switch_disconnected(1, reason="TEST_DISCONNECT") is True
+    assert orch.state_manager.get_state_version("run_p8_08") == 3
+    assert sent_versions == [1, 2, 3]
+    gate_disc = orch.data_publisher.sync_gate_status("run_p8_08", current_state_version=3, ovs_verified=False, ovs_reconcile_required=True)
+    assert gate_disc["optimization_tick_eligible"] is False
+
+    # Reconnect & reconcile all 48 flows -> v4 VERIFIED delivers cleanly and reopens gate!
+    t_rec = format_utc_timestamp(datetime.now(timezone.utc) + timedelta(seconds=5))
+    evs_v4 = RuleInstaller(comp, drv, RuleVerifier(comp, drv)).bootstrap_initial_paths("run_p8_08", t_rec)
+    rs4 = orch.state_manager.reconcile_run_state("run_p8_08", verified_evidences=evs_v4, reconciled_at_utc=t_rec, reconciliation_id="e1_reconn")
+    assert rs4.state_version == 4
+    orch._publish_routing_state_to_data(rs4, evidences=evs_v4, published_at_utc=t_rec)
+    assert sent_versions == [1, 2, 3, 4]
+    gate_rec = orch.data_publisher.sync_gate_status("run_p8_08", current_state_version=4, ovs_verified=True, ovs_reconcile_required=False)
+    assert gate_rec["optimization_tick_eligible"] is True
+    assert gate_rec["data_acknowledged_state_version"] == 4

@@ -494,11 +494,9 @@ class SnapshotCreator:
         routing_snap = self._state_manager.get_routing_state_as_of(
             run_id, norm_as_of_utc
         )
-        causal_routing_history = self._state_manager.get_routing_history_in_window(
+        causal_routing_history = self._state_manager.get_routing_history_as_of(
             run_id,
-            window_start_utc,
-            history_cutoff_utc,
-            as_of_utc=norm_as_of_utc,
+            norm_as_of_utc,
         )
 
         eff_snapshot_id = (

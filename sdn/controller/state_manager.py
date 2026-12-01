@@ -1069,6 +1069,35 @@ class StateManager:
             evidence_mode=summary_mode,
         )
 
+    def get_routing_history_as_of(
+        self,
+        run_id: str,
+        as_of_utc: str,
+    ) -> tuple[RoutingHistoryInterval, ...]:
+        """
+        Return all verified `RoutingHistoryInterval` entries for `run_id` with
+        `valid_from <= as_of_utc`, causally clipped at `as_of_utc` so future route
+        closures (`valid_to > as_of_utc`) never leak into a historical snapshot
+        (`IF05`, `AC-S10`, matching Data `online_store.py:352-374`).
+        """
+        run_state = self._get_run(run_id)
+        as_of_dt = parse_utc_timestamp(as_of_utc)
+
+        clipped: list[RoutingHistoryInterval] = []
+        for fg in self._topology.get_all_flow_groups():
+            fid = fg.flow_group_id
+            for iv in run_state.history[fid]:
+                from_dt = parse_utc_timestamp(iv.valid_from)
+                if from_dt > as_of_dt:
+                    continue
+                if iv.valid_to is not None:
+                    to_dt = parse_utc_timestamp(iv.valid_to)
+                    causal_valid_to = None if to_dt > as_of_dt else iv.valid_to
+                else:
+                    causal_valid_to = None
+                clipped.append(replace(iv, valid_to=causal_valid_to))
+        return tuple(clipped)
+
     def get_routing_history_in_window(
         self,
         run_id: str,

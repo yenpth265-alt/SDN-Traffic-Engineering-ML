@@ -388,6 +388,11 @@ class S0ControllerOrchestrator:
                     config_version=self._config.config_version,
                     config_hash=self._config.config_hash,
                 ),
+                durable_hash_lookup=lambda rid, sid: (
+                    self._data_publisher.lookup_snapshot_content_hash(rid, sid)
+                    if self._data_publisher is not None
+                    else None
+                ),
             )
             if hasattr(self._demand_provider, "_origin_refs_lookup"):
                 self._demand_provider._origin_refs_lookup = (

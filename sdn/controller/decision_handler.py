@@ -35,11 +35,14 @@ Responsibilities (IF08, REQ-04, REQ-13, REQ-16, S2–S7, AC-S02..AC-S09):
 
 from __future__ import annotations
 
+from collections import OrderedDict
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from enum import Enum
+import threading
 import time
-from typing import Callable, Mapping, Optional, Protocol, runtime_checkable
+from typing import Callable, Iterator, Mapping, Optional, Protocol, runtime_checkable
 
 from sdn.controller.state_manager import (
     BatchIdConflictError,
@@ -152,6 +155,10 @@ class SnapshotValidationPolicy(str, Enum):
     TEST_ONLY_ALLOW_UNREGISTERED = "TEST_ONLY_ALLOW_UNREGISTERED"
 
 
+class SnapshotRegistryConflictError(ValueError):
+    """Raised when registering a snapshot with an existing identity but conflicting content_hash."""
+
+
 @dataclass(frozen=True)
 class DecisionHandlerConfig:
     """
@@ -173,6 +180,17 @@ class DecisionHandlerConfig:
     max_registered_snapshots: int = 32
     timing_budget_policy_status: str = "MUST_LOCK_TIMING_BUDGET"
     idempotency_store_status: str = "VOLATILE_IN_MEMORY_MUST_LOCK_DURABLE_STORE"
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.max_registered_snapshots, bool)
+            or not isinstance(self.max_registered_snapshots, int)
+            or self.max_registered_snapshots < 0
+        ):
+            raise ValueError(
+                "max_registered_snapshots must be a non-negative integer, "
+                f"got {self.max_registered_snapshots!r}."
+            )
 
     @classmethod
     def for_integration(
@@ -241,8 +259,9 @@ class DecisionHandler:
         self._rule_installer = rule_installer
         self._config = config or DecisionHandlerConfig()
         self._external_snapshot_lookup = snapshot_lookup
-        self._registered_snapshots: dict[tuple[str, str], Snapshot] = {}
-        self._registered_snapshot_order: list[tuple[str, str]] = []
+        self._snapshot_registry_lock = threading.RLock()
+        self._registered_snapshots: OrderedDict[tuple[str, str], Snapshot] = OrderedDict()
+        self._pinned_snapshots: dict[tuple[str, str], int] = {}
         self._idempotency_store: BatchIdempotencyStoreProtocol = (
             idempotency_store or InMemoryBatchIdempotencyStore()
         )
@@ -267,23 +286,74 @@ class DecisionHandler:
     def idempotency_store(self) -> BatchIdempotencyStoreProtocol:
         return self._idempotency_store
 
+    def _evict_registered_snapshots_locked(
+        self, *, protected_key: Optional[tuple[str, str]] = None
+    ) -> None:
+        """Enforce FIFO capacity on `_registered_snapshots` without evicting pinned keys."""
+        max_ret = self._config.max_registered_snapshots
+        while len(self._registered_snapshots) > max_ret:
+            evict_key: Optional[tuple[str, str]] = None
+            for candidate in self._registered_snapshots.keys():
+                if candidate == protected_key:
+                    continue
+                if self._pinned_snapshots.get(candidate, 0) > 0:
+                    continue
+                evict_key = candidate
+                break
+            if evict_key is None:
+                break
+            self._registered_snapshots.pop(evict_key, None)
+
+    @contextmanager
+    def pin_snapshot(self, run_id: str, snapshot_id: str) -> Iterator[None]:
+        """Pin `(run_id, snapshot_id)` so in-flight decision validation cannot lose it to FIFO eviction."""
+        key = (run_id, snapshot_id)
+        with self._snapshot_registry_lock:
+            self._pinned_snapshots[key] = self._pinned_snapshots.get(key, 0) + 1
+        try:
+            yield
+        finally:
+            with self._snapshot_registry_lock:
+                remaining = self._pinned_snapshots.get(key, 0) - 1
+                if remaining <= 0:
+                    self._pinned_snapshots.pop(key, None)
+                else:
+                    self._pinned_snapshots[key] = remaining
+                self._evict_registered_snapshots_locked()
+
     def register_snapshot(self, snapshot: Snapshot) -> None:
-        """Register an SDN-created `Snapshot` so `ApplyRequest.snapshot_id` can be verified."""
+        """
+        Register an SDN-created `Snapshot` so `ApplyRequest.snapshot_id` can be verified.
+
+        Uses a single authoritative FIFO `OrderedDict`:
+        - Duplicate registration of the same `(run_id, snapshot_id)` with identical `content_hash`
+          is a strict idempotent no-op (no order mutation, no memory growth).
+        - Conflicting `content_hash` for an already-registered `(run_id, snapshot_id)` raises
+          `SnapshotRegistryConflictError`.
+        - Pinned in-flight snapshots are never evicted while pinned.
+        """
         key = (snapshot.run_id, snapshot.snapshot_id)
-        self._registered_snapshots[key] = snapshot
-        self._registered_snapshot_order.append(key)
-        max_ret = int(self._config.max_registered_snapshots)
-        if max_ret > 0:
-            while len(self._registered_snapshots) > max_ret and self._registered_snapshot_order:
-                oldest = self._registered_snapshot_order.pop(0)
-                if oldest != key:
-                    self._registered_snapshots.pop(oldest, None)
+        with self._snapshot_registry_lock:
+            existing = self._registered_snapshots.get(key)
+            if existing is not None:
+                if existing.content_hash != snapshot.content_hash:
+                    raise SnapshotRegistryConflictError(
+                        f"Snapshot identity conflict for ({snapshot.run_id!r}, {snapshot.snapshot_id!r}): "
+                        f"existing content_hash={existing.content_hash!r} != new {snapshot.content_hash!r}."
+                    )
+                return
+            max_ret = self._config.max_registered_snapshots
+            if max_ret == 0 and self._pinned_snapshots.get(key, 0) <= 0:
+                return
+            self._registered_snapshots[key] = snapshot
+            self._evict_registered_snapshots_locked(protected_key=key)
 
     def get_registered_snapshot(
         self, run_id: str, snapshot_id: str
     ) -> Optional[Snapshot]:
         """Look up a registered `Snapshot` by `(run_id, snapshot_id)`."""
-        snap = self._registered_snapshots.get((run_id, snapshot_id))
+        with self._snapshot_registry_lock:
+            snap = self._registered_snapshots.get((run_id, snapshot_id))
         if snap is not None:
             return snap
         if self._external_snapshot_lookup is not None:
@@ -462,15 +532,38 @@ class DecisionHandler:
         """
         Validate and execute an `ApplyRequest` (`IF08`, `REQ-04`, `AC-S02`..`AC-S09`).
 
-        Parameters:
-        - `request`: The incoming `ApplyRequest`.
-        - `decision_time_utc`: UTC timestamp when the controller evaluates pre-write validation.
-        - `applied_at_utc`: Optional UTC timestamp passed to `RuleInstaller` when switch writes
-          execute (defaults to `decision_time_utc`).
-        - `completed_at_utc`: Optional UTC timestamp when batch verification finishes
-          (defaults to `applied_at_utc` or `decision_time_utc`). Used to detect post-write
-          `DEADLINE_MISSED` (`AC-S09`).
+        Pins `(request.run_id, request.snapshot_id)` for the duration of request handling so
+        concurrent snapshot registration cannot evict an in-flight decision's snapshot.
         """
+        if (
+            isinstance(request.run_id, str)
+            and request.run_id.strip()
+            and isinstance(request.snapshot_id, str)
+            and request.snapshot_id.strip()
+        ):
+            with self.pin_snapshot(request.run_id, request.snapshot_id):
+                return self._handle_apply_request_inner(
+                    request,
+                    decision_time_utc=decision_time_utc,
+                    applied_at_utc=applied_at_utc,
+                    completed_at_utc=completed_at_utc,
+                )
+        return self._handle_apply_request_inner(
+            request,
+            decision_time_utc=decision_time_utc,
+            applied_at_utc=applied_at_utc,
+            completed_at_utc=completed_at_utc,
+        )
+
+    def _handle_apply_request_inner(
+        self,
+        request: ApplyRequest,
+        *,
+        decision_time_utc: str,
+        applied_at_utc: Optional[str] = None,
+        completed_at_utc: Optional[str] = None,
+    ) -> ApplyResponse:
+        """Inner implementation of `handle_apply_request`."""
         norm_decision_ts = format_utc_timestamp(decision_time_utc)
         decision_dt = parse_utc_timestamp(norm_decision_ts)
 

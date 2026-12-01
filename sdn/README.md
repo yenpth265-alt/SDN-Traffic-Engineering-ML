@@ -6,11 +6,11 @@ Pure-Python OpenFlow 1.3 SDN control plane and Ryu/OS-Ken runtime adapter for th
 
 | Package | Responsibility |
 | :--- | :--- |
-| `sdn/controller/` | `TopologyRegistry` (canonical `v1.0` bundle + CSV hash verification), `StateManager` (authoritative `routing_state`, monotonic `state_version`, causal `routing_history`, hold-down, restart hydration & deferred reconciliation), `DecisionHandler` (fail-closed pre-write validation, `B=4` budget, `T_stale=2.0s`, `T_hold=10s`, bounded snapshot registry, AC-S08 idempotency). |
+| `sdn/controller/` | `TopologyRegistry` (canonical `v1.0` bundle + CSV hash verification), `StateManager` (authoritative `routing_state`, monotonic `state_version`, causal `routing_history`, hold-down, restart hydration & deferred reconciliation), `DecisionHandler` (fail-closed pre-write validation, `B=4` budget, `T_stale=2.0s`, `T_hold=10s`, duplicate-safe FIFO `OrderedDict` snapshot registry with in-flight pinning and conflict rejection, AC-S08 idempotency). |
 | `sdn/flow_management/` | `FlowMatcher`, `RouteCompiler` (2-phase downstream-first compilation), `RuleInstaller` (two-phase install + rollback + rule counting), `SwitchDriverProtocol`, `InMemorySwitchDriver` (Windows mock), `RyuOpenFlowDriver` (live OS-Ken/OVS OF1.3 driver + isolated disabled-by-default test-only F09–F12 hook). |
 | `sdn/route_verification/` | `RuleVerifier` (OpenFlow `FlowStats` read-back + non-zero packet-counter verification; `BarrierReply` alone is never sufficient for `VERIFIED`/`APPLIED`). |
-| `sdn/monitoring/` | `SnapshotCreator` (strict causal `L=30` snapshots, full causal `routing_history` up to `snapshot_as_of_utc`, explicit `null` for missing bins, bounded closed-snapshot retention). |
-| `sdn/adapters/` | `data_api_v1_adapter` (canonical Data API v1 mapping + `X-Content-SHA256`), `DataEventPublisher` (write-ahead durable outbox JSONL, causal `depends_on` ordering, write-ahead ACK, bounded 8 MiB wire cache, delivered Snapshot RAM payload eviction, `sync_gate_status`), `SDNNorthboundHTTPApp` (`/health`, `/routing-state`, `/snapshots`, `/apply`, `/apply-status`, `/reconcile-audit`), `SQLiteBatchIdempotencyStore`. |
+| `sdn/monitoring/` | `SnapshotCreator` (strict causal `L=30` snapshots, full causal `routing_history` up to `snapshot_as_of_utc`, explicit `null` for missing bins, bounded `OrderedDict` retention for closed snapshots, content hashes, and run origins, plus post-eviction/post-restart immutability conflict protection via durable hash lookup). |
+| `sdn/adapters/` | `data_api_v1_adapter` (canonical Data API v1 mapping + `X-Content-SHA256`), `DataEventPublisher` (write-ahead durable outbox JSONL, O(N_pending) scheduling & `sync_gate_status`, causal `depends_on` ordering, write-ahead ACK, bounded 8 MiB wire cache, delivered Snapshot RAM payload eviction, fail-closed dependency health gating), `SDNNorthboundHTTPApp` (`/health`, `/routing-state`, `/snapshots`, `/apply`, `/apply-status`, `/reconcile-audit` with RFC 9110 `409`/`503` immutability semantics and monotonic critical-path timings), `SQLiteBatchIdempotencyStore`. |
 | `sdn/apps/` | `ryu_s0_app.py` (`S0AppConfig`, `S0ControllerOrchestrator`, OS-Ken entry point, existing-run restart hydration, switch disconnect `UNKNOWN` publication, non-destructive OVS P1/P2 reconciliation). |
 | `sdn/scripts/` | `preflight_and_launch_v14.py` (fail-closed integration preflight and `--wait-ready` Runner readiness gate). |
 
@@ -70,6 +70,11 @@ python -m unittest -v sdn.tests.integration_postgres_v14
 
 ## 7. Known Limitations & Release Status
 
-- **Status:** `SDN_READY_WITH_EXTERNAL_DEPENDENCIES` on `release/sdn-final` (not claiming `PASS_G2`, `TC-I01 PASS`, `H=1 SLA PASS`, or `PASS_SYSTEM`).
-- **External Dependencies:** End-to-end `H=1` (`1s`) deadline budget vs Data API latency (`~1.7–2.5s` on lab VM), production lock for `SDN_DATA_TIMEOUT_S`, Network/QA `k_e` calibration (`1.0 UNCALIBRATED`), and multi-role `G2` / `TC-I01` execution.
+- **Status:** `release/sdn-final` is an SDN release candidate with bounded in-memory retention, fail-closed durability/readiness gating, and exact-source regression/live evidence. It explicitly does **NOT** claim `PASS_G2`, `TC-I01 PASS`, `H=1` 1-second SLA, or `PASS_SYSTEM`.
+- **Distinctions:**
+  - `H=1` is the forecast horizon (`1` bin), not an end-to-end 1-second system SLA.
+  - Direct `launch_checks.verify_sdn()` live verification confirms Runner PR #15 `/health` and `/routing-state` wire compatibility; full native Runner launcher lifecycle (`TC-I01`) requires live Network, Data, ML, and Optimization peers.
+  - `SDN_DATA_TIMEOUT_S=3.0` is a diagnostic override, not an approved production default.
+  - Link overhead factor `k_e` remains `1.0 (UNCALIBRATED)` pending Network/QA S0 calibration.
+  - Old remote SDN development branches remain preserved until merge and explicit cleanup approval.
 - **Evidence:** Portable QA evidence package `sdn_final_qa_evidence_package.zip` (sanitized raw JSON reports, test harnesses, exact-source manifest, and `SHA256SUMS.txt`).

@@ -27,6 +27,7 @@ import hmac
 import json
 import math
 import threading
+from collections import deque
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -475,6 +476,11 @@ class SDNNorthboundHTTPApp:
         self._jobs_lock = threading.RLock()
         self._jobs: dict[tuple[str, str], ApplyJobRecord] = {}
         self._active_batch_by_run: dict[str, str] = {}
+        self._snapshot_timings: deque[dict[str, Any]] = deque(maxlen=256)
+
+    def get_critical_path_timings(self) -> list[dict[str, Any]]:
+        """Return bounded monotonic critical-path timings for recent snapshot creations."""
+        return list(self._snapshot_timings)
 
     @property
     def config(self) -> NorthboundAPIConfig:
@@ -856,8 +862,20 @@ class SDNNorthboundHTTPApp:
                 current_state_version=base.get("state_version"),
                 ovs_verified=bool(all_48_verified),
                 ovs_reconcile_required=bool(reconcile_required is True),
+                dependency_healthy=bool(demand_ledger.get("healthy", True)),
+                dependency_error=demand_ledger.get("last_error"),
             )
         else:
+            demand_ok = bool(demand_ledger.get("healthy", True))
+            eligible = bool(all_48_verified) and not bool(reconcile_required is True) and demand_ok
+            block_r = None
+            if not eligible:
+                if reconcile_required is True:
+                    block_r = "OVS_RECONCILIATION_REQUIRED"
+                elif not all_48_verified:
+                    block_r = "OVS_NOT_VERIFIED"
+                else:
+                    block_r = f"DEMAND_HISTORY_UNHEALTHY:{demand_ledger.get('last_error') or 'UNAVAILABLE'}"
             base["data_sync_gate"] = {
                 "api_mode": "disabled",
                 "run_id": self._config.default_run_id,
@@ -872,12 +890,9 @@ class SDNNorthboundHTTPApp:
                 "routing_conflict_detected": False,
                 "data_reconcile_required": False,
                 "reconcile_required": bool(reconcile_required is True),
-                "optimization_tick_eligible": bool(all_48_verified) and not bool(reconcile_required is True),
-                "optimization_tick_block_reason": (
-                    None
-                    if (bool(all_48_verified) and not bool(reconcile_required is True))
-                    else ("OVS_RECONCILIATION_REQUIRED" if reconcile_required is True else "OVS_NOT_VERIFIED")
-                ),
+                "dependency_healthy": demand_ok,
+                "optimization_tick_eligible": eligible,
+                "optimization_tick_block_reason": block_r,
             }
         return self._json_response(start_response, "200 OK", base)
 
@@ -890,11 +905,14 @@ class SDNNorthboundHTTPApp:
         snap = self._state_manager.get_routing_state(run_id)
         payload = snap.to_dict()
         if self._data_publisher is not None and self._data_publisher.config.api_mode == "data_v1":
+            dl_stat = self._demand_provider.ledger_status()
             payload["data_sync_gate"] = self._data_publisher.sync_gate_status(
                 run_id,
                 current_state_version=snap.state_version,
                 ovs_verified=bool(snap.routing_state_complete),
                 ovs_reconcile_required=bool(snap.reconcile_required),
+                dependency_healthy=bool(dl_stat.get("healthy", True)),
+                dependency_error=dl_stat.get("last_error"),
             )
         return self._json_response(start_response, "200 OK", payload)
 
@@ -1025,24 +1043,60 @@ class SDNNorthboundHTTPApp:
                 ),
             )
 
-        if hasattr(self._demand_provider, "create_snapshot_via_data"):
-            snap = self._demand_provider.create_snapshot_via_data(
-                self._snapshot_creator,
-                run_id=run_id,
-                cutoff=cutoff,
-                lookback_L=lookback_L,
-                snapshot_as_of_utc=snap_as_of,
+        t_entry = time.monotonic()
+        try:
+            if hasattr(self._demand_provider, "create_snapshot_via_data"):
+                snap = self._demand_provider.create_snapshot_via_data(
+                    self._snapshot_creator,
+                    run_id=run_id,
+                    cutoff=cutoff,
+                    lookback_L=lookback_L,
+                    snapshot_as_of_utc=snap_as_of,
+                )
+            else:
+                snap = self._snapshot_creator.create_snapshot(
+                    run_id=run_id,
+                    cutoff=cutoff,
+                    lookback_L=lookback_L,
+                    snapshot_as_of_utc=snap_as_of,
+                )
+            t_created = time.monotonic()
+            self._decision_handler.register_snapshot(snap)
+            t_registered = time.monotonic()
+        except Exception as exc:
+            from sdn.controller.decision_handler import SnapshotRegistryConflictError
+            from sdn.monitoring.snapshot_creator import (
+                SnapshotImmutabilityConflictError,
+                SnapshotReplayUnavailableError,
             )
-        else:
-            snap = self._snapshot_creator.create_snapshot(
-                run_id=run_id,
-                cutoff=cutoff,
-                lookback_L=lookback_L,
-                snapshot_as_of_utc=snap_as_of,
-            )
-        self._decision_handler.register_snapshot(snap)
+
+            if isinstance(exc, (SnapshotImmutabilityConflictError, SnapshotRegistryConflictError)):
+                return self._json_response(
+                    start_response,
+                    "409 Conflict",
+                    {"error": "SNAPSHOT_IMMUTABILITY_CONFLICT", "detail": str(exc)},
+                )
+            if isinstance(exc, SnapshotReplayUnavailableError):
+                return self._json_response(
+                    start_response,
+                    "503 Service Unavailable",
+                    {"error": "SNAPSHOT_REPLAY_UNAVAILABLE", "detail": str(exc)},
+                )
+            raise
         if self._data_publisher is not None:
             self._data_publisher.publish_snapshot(snap, deliver_now=False, already_validated=True)
+        t_enqueued = time.monotonic()
+        if hasattr(self, "_snapshot_timings"):
+            self._snapshot_timings.append(
+                {
+                    "run_id": snap.run_id,
+                    "snapshot_id": snap.snapshot_id,
+                    "create_ms": round((t_created - t_entry) * 1000.0, 3),
+                    "register_ms": round((t_registered - t_created) * 1000.0, 3),
+                    "enqueue_ms": round((t_enqueued - t_registered) * 1000.0, 3),
+                    "total_ms": round((t_enqueued - t_entry) * 1000.0, 3),
+                }
+            )
         return self._json_response(start_response, "200 OK", snap.to_dict())
 
     def _handle_apply_status(

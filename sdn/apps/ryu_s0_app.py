@@ -42,7 +42,11 @@ from sdn.flow_management.rule_installer import BootstrapInstallReport, RuleInsta
 from sdn.flow_management.ryu_openflow_driver import RyuDriverConfig, RyuOpenFlowDriver
 from sdn.flow_management.switch_driver import SwitchDriverError, SwitchPhaseTag
 from sdn.route_verification.rule_verifier import RuleVerifier, RuleVerifierConfig
-from sdn.schemas.state_models import RoutingStateSnapshot, VerificationEvidence
+from sdn.schemas.state_models import (
+    RoutingStateSnapshot,
+    VerificationEvidence,
+    VerificationStatus,
+)
 
 # 8 directed intra-edge host pairs (excluded from the 48 canonical inter-edge TE flows)
 INTRA_EDGE_HOST_PAIRS: tuple[tuple[str, str, str, int, int], ...] = (

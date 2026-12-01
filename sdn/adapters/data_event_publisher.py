@@ -98,6 +98,7 @@ class DataPublisherConfig:
     wake_on_enqueue: bool = True
     max_consecutive_critical: int = 4
     max_prebuilt_wire_bytes: int = 8 * 1024 * 1024  # Bounded optional wire-bytes cache (8 MiB default)
+    evict_delivered_snapshot_payloads: bool = True  # Release in-RAM Snapshot payload dicts after durable ACK
 
     def __post_init__(self) -> None:
         if self.api_mode not in ("legacy", "data_v1"):
@@ -258,6 +259,7 @@ class DataEventPublisher:
         self._records: dict[str, OutboxEventRecord] = {}
         self._prebuilt_wire: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
         self._prebuilt_wire_bytes: int = 0
+        self._evicted_delivered_snapshot_payloads: int = 0
         self._order: list[str] = []
         self._in_flight_keys: set[str] = set()
         self._pending_audits: dict[str, dict[str, Any]] = {}
@@ -417,13 +419,30 @@ class DataEventPublisher:
                         continue
                     ack = acked_meta.get(dk)
                     status = DeliveryStatus.DELIVERED if ack else DeliveryStatus.PENDING_DELIVERY
+                    evt_type = str(raw["event_type"])
+                    raw_payload = dict(raw["payload"])
+                    if (
+                        status == DeliveryStatus.DELIVERED
+                        and evt_type == "Snapshot"
+                        and self._config.evict_delivered_snapshot_payloads
+                    ):
+                        in_ram_payload: dict[str, Any] = {
+                            "_payload_evicted": True,
+                            "snapshot_id": raw_payload.get("snapshot_id"),
+                            "run_id": str(raw["run_id"]),
+                            "state_version": raw_payload.get("state_version"),
+                            "content_hash": raw_payload.get("content_hash"),
+                        }
+                        self._evicted_delivered_snapshot_payloads += 1
+                    else:
+                        in_ram_payload = raw_payload
                     evt = OutboxEventRecord(
                         dedup_key=dk,
-                        event_type=str(raw["event_type"]),
+                        event_type=evt_type,
                         endpoint_path=str(raw["endpoint_path"]),
                         run_id=str(raw["run_id"]),
                         enqueued_at_utc=str(raw["enqueued_at_utc"]),
-                        payload=dict(raw["payload"]),
+                        payload=in_ram_payload,
                         status=status,
                         attempts=int(ack.get("attempts", 0)) if ack else 0,
                         last_error=None,
@@ -1274,13 +1293,28 @@ class DataEventPublisher:
                     )
                     if ack_ok:
                         acked_at = _utc_now_rfc3339()
+                        evict_snap_payload = (
+                            rec.event_type == "Snapshot"
+                            and self._config.evict_delivered_snapshot_payloads
+                        )
+                        retained_payload: Mapping[str, Any] = (
+                            {
+                                "_payload_evicted": True,
+                                "snapshot_id": rec.payload.get("snapshot_id"),
+                                "run_id": rec.run_id,
+                                "state_version": rec.payload.get("state_version"),
+                                "content_hash": rec.payload.get("content_hash"),
+                            }
+                            if evict_snap_payload
+                            else rec.payload
+                        )
                         delivered = OutboxEventRecord(
                             dedup_key=rec.dedup_key,
                             event_type=rec.event_type,
                             endpoint_path=rec.endpoint_path,
                             run_id=rec.run_id,
                             enqueued_at_utc=rec.enqueued_at_utc,
-                            payload=rec.payload,
+                            payload=retained_payload,
                             status=DeliveryStatus.DELIVERED,
                             attempts=attempts,
                             last_error=None,
@@ -1291,7 +1325,7 @@ class DataEventPublisher:
                         with self._lock:
                             ack_t0 = time.monotonic()
                             # Write-ahead durable ACK: persist outbox_acked.jsonl BEFORE
-                            # marking DELIVERED or evicting _prebuilt_wire.
+                            # marking DELIVERED or evicting _prebuilt_wire / Snapshot RAM payload.
                             self._append_jsonl(
                                 self._acked_file,
                                 {
@@ -1303,6 +1337,8 @@ class DataEventPublisher:
                             )
                             ack_persist_ms = (time.monotonic() - ack_t0) * 1000.0
                             self._records[dedup_key] = delivered
+                            if evict_snap_payload:
+                                self._evicted_delivered_snapshot_payloads += 1
                             self._pop_prebuilt_wire_locked(dedup_key)
                             self._last_successful_delivery_utc = acked_at
                             self._last_error = None

@@ -256,6 +256,98 @@ class RyuOpenFlowDriver(SwitchDriverProtocol):
         self._disconnect_events: list[tuple[int, str]] = []
         self._ignored_stale_events: list[tuple[int, str]] = []
         self._verification_budget_deadline_monotonic: Optional[float] = None
+        # Isolated test-only live fault hook (F09-F12): strictly disabled by default;
+        # requires BOTH SDN_TEST_ONLY_FAULT_ENABLE=1 AND valid JSON in SDN_TEST_ONLY_FAULT_SPEC.
+        self._test_only_fault_spec: Optional[dict[str, Any]] = None
+        self._test_only_fault_log: list[dict[str, Any]] = []
+        self._init_test_only_fault_spec()
+
+    def _init_test_only_fault_spec(self) -> None:
+        import json as _json
+        import os as _os
+
+        if _os.environ.get("SDN_TEST_ONLY_FAULT_ENABLE", "").strip() != "1":
+            return
+        raw = _os.environ.get("SDN_TEST_ONLY_FAULT_SPEC", "").strip()
+        if not raw:
+            return
+        try:
+            spec = _json.loads(raw)
+        except Exception:
+            return
+        if not isinstance(spec, dict) or spec.get("fault_id") not in ("F09", "F10", "F11", "F12"):
+            return
+        spec = dict(spec)
+        spec.setdefault("remaining_triggers", 1)
+        spec.setdefault("drop_flow_stats_remaining", 0)
+        spec.setdefault("target_phase", SwitchPhaseTag.PRIMARY_SOURCE_EDGE.value)
+        self._test_only_fault_spec = spec
+
+    def get_test_only_fault_log(self) -> tuple[dict[str, Any], ...]:
+        with self._lock:
+            return tuple(dict(x) for x in self._test_only_fault_log)
+
+    def _consume_test_only_fault(
+        self,
+        op: str,
+        *,
+        dpid: int,
+        phase: SwitchPhaseTag,
+        flow_group_id: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
+        from datetime import datetime, timezone
+
+        with self._lock:
+            spec = self._test_only_fault_spec
+            if spec is None:
+                return None
+            fid = str(spec["fault_id"])
+            t_dpid = spec.get("target_dpid")
+            if t_dpid is not None and int(t_dpid) != int(dpid):
+                return None
+            t_fg = spec.get("target_flow_group_id")
+            if t_fg is not None and flow_group_id is not None and str(t_fg) != str(flow_group_id):
+                return None
+            if op == "FLOW_STATS":
+                if fid != "F09" or int(spec.get("drop_flow_stats_remaining", 0)) <= 0:
+                    return None
+                if int(spec.get("remaining_triggers", 0)) > 0:
+                    return None  # Only drop FlowStats AFTER F09 barrier fault fired
+                spec["drop_flow_stats_remaining"] = int(spec["drop_flow_stats_remaining"]) - 1
+                entry = {
+                    "fault_id": fid,
+                    "fault_seed": spec.get("fault_seed"),
+                    "op": op,
+                    "dpid": int(dpid),
+                    "flow_group_id": flow_group_id,
+                    "phase": phase.value,
+                    "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+                }
+                self._test_only_fault_log.append(entry)
+                return dict(spec)
+
+            if int(spec.get("remaining_triggers", 0)) <= 0:
+                return None
+            if phase.value != str(spec.get("target_phase", SwitchPhaseTag.PRIMARY_SOURCE_EDGE.value)):
+                return None
+            if op == "BARRIER" and fid != "F09":
+                return None
+            if op == "FLOW_MOD" and fid not in ("F10", "F11", "F12"):
+                return None
+            if op == "FLOW_MOD" and t_fg is not None and str(t_fg) != str(flow_group_id):
+                return None
+            spec["remaining_triggers"] = int(spec["remaining_triggers"]) - 1
+            entry = {
+                "fault_id": fid,
+                "fault_seed": spec.get("fault_seed"),
+                "op": op,
+                "dpid": int(dpid),
+                "flow_group_id": flow_group_id,
+                "phase": phase.value,
+                "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+            }
+            self._test_only_fault_log.append(entry)
+            return dict(spec)
 
     def set_verification_budget_deadline(
         self, budget_seconds: Optional[float]
@@ -529,7 +621,48 @@ class RyuOpenFlowDriver(SwitchDriverProtocol):
             raise SwitchDriverError(f"Unsupported FlowModCommand: {command!r}")
 
         match = parser.OFPMatch(**rule.match.to_openflow_match_dict())
-        actions = [parser.OFPActionOutput(rule.out_port)]
+        wire_out_port = rule.out_port
+        inj_fm = self._consume_test_only_fault(
+            "FLOW_MOD", dpid=rule.dpid, phase=phase, flow_group_id=rule.flow_group_id
+        )
+        if inj_fm is not None:
+            inj_id = str(inj_fm["fault_id"])
+            inj_seed = inj_fm.get("fault_seed")
+            if inj_id in ("F10", "F11"):
+                err = f"{inj_id}_INJECTED_FLOWMOD_REJECT_SEED_{inj_seed}"
+                with self._lock:
+                    self._xid_counter += 1
+                    xid_rej = self._xid_counter
+                self._record_log(
+                    op_type="FLOW_MOD",
+                    xid=xid_rej,
+                    dpid=rule.dpid,
+                    switch_id=rule.switch_id,
+                    phase=phase,
+                    flow_group_id=rule.flow_group_id,
+                    path_id=rule.path_id,
+                    hop_stage=rule.hop_stage,
+                    out_port=rule.out_port,
+                    success=False,
+                    error_reason=err,
+                    command=command,
+                )
+                return FlowModReceipt(
+                    xid=xid_rej,
+                    dpid=rule.dpid,
+                    switch_id=rule.switch_id,
+                    command=command,
+                    flow_group_id=rule.flow_group_id,
+                    path_id=rule.path_id,
+                    hop_stage=rule.hop_stage,
+                    out_port=rule.out_port,
+                    phase=phase,
+                    accepted=False,
+                    error_reason=err,
+                )
+            if inj_id == "F12" and inj_fm.get("wrong_out_port") is not None:
+                wire_out_port = int(inj_fm["wrong_out_port"])
+        actions = [parser.OFPActionOutput(wire_out_port)]
         instructions = [
             parser.OFPInstructionActions(ofproto.OFPIT_APPLY_ACTIONS, actions)
         ]
@@ -682,6 +815,36 @@ class RyuOpenFlowDriver(SwitchDriverProtocol):
         parser = dp.ofproto_parser
         switch_id = self._switch_id_for_dpid(dpid)
 
+        inj_bar = self._consume_test_only_fault("BARRIER", dpid=dpid, phase=phase)
+        if inj_bar is not None:
+            with self._lock:
+                self._xid_counter += 1
+                xid_to = self._xid_counter
+            err = f"F09_INJECTED_BARRIER_TIMEOUT_DPID_{dpid}_SEED_{inj_bar.get('fault_seed')}"
+            self._record_log(
+                op_type="BARRIER",
+                xid=xid_to,
+                dpid=dpid,
+                switch_id=switch_id,
+                phase=phase,
+                flow_group_id=None,
+                path_id=None,
+                hop_stage=None,
+                out_port=None,
+                success=False,
+                timed_out=True,
+                error_reason=err,
+            )
+            return BarrierReceipt(
+                xid=xid_to,
+                dpid=dpid,
+                switch_id=switch_id,
+                phase=phase,
+                confirmed=False,
+                timed_out=True,
+                error_reason=err,
+            )
+
         msg = parser.OFPBarrierRequest(dp)
         xid = self._next_xid(dp, msg)
         with self._lock:
@@ -819,6 +982,30 @@ class RyuOpenFlowDriver(SwitchDriverProtocol):
         ofproto = dp.ofproto
         parser = dp.ofproto_parser
         switch_id = self._switch_id_for_dpid(dpid)
+
+        inj_fs = self._consume_test_only_fault(
+            "FLOW_STATS", dpid=dpid, phase=SwitchPhaseTag.VERIFICATION, flow_group_id=flow_group_id
+        )
+        if inj_fs is not None:
+            err = f"F09_INJECTED_FLOWSTATS_TIMEOUT_DPID_{dpid}_SEED_{inj_fs.get('fault_seed')}"
+            with self._lock:
+                self._xid_counter += 1
+                xid_fs = self._xid_counter
+            self._record_log(
+                op_type="FLOW_STATS",
+                xid=xid_fs,
+                dpid=dpid,
+                switch_id=switch_id,
+                phase=SwitchPhaseTag.VERIFICATION,
+                flow_group_id=flow_group_id,
+                path_id=None,
+                hop_stage=None,
+                out_port=None,
+                success=False,
+                timed_out=True,
+                error_reason=err,
+            )
+            raise SwitchDriverError(err)
 
         eff_cookie = cookie_int
         if eff_cookie is None and flow_group_id is not None:

@@ -126,14 +126,21 @@ def _map_route_entry(entry: RoutingStateEntry) -> dict[str, Any]:
     `verified == (path_id is not None) == (confirmed_at_utc is not None)`.
     """
     v_status = entry.verification_status.value
+    is_unverified_bootstrap = v_status == VerificationStatus.UNVERIFIED.value
+    if is_unverified_bootstrap:
+        # Data API v1 Route Literal is {"VERIFIED", "UNKNOWN", "INCONSISTENT"}.
+        # Unverified bootstrap routes have not yet been confirmed on the data plane,
+        # so map UNVERIFIED -> UNKNOWN with path_id=None and confirmed_at_utc=None
+        # (never fabricate VERIFIED or a confirmed path).
+        v_status = VerificationStatus.UNKNOWN.value
     if v_status not in _ALLOWED_ROUTE_VERIFICATION_STATUSES:
         raise DataV1MappingError(
             f"Unsupported verification_status {v_status!r} for flow '{entry.flow_group_id}' "
             f"in Data API v1 Route model."
         )
     verified = v_status == VerificationStatus.VERIFIED.value
-    path_id = entry.path_id
-    confirmed_at = entry.confirmed_at
+    path_id = None if is_unverified_bootstrap else entry.path_id
+    confirmed_at = None if is_unverified_bootstrap else entry.confirmed_at
 
     if verified:
         if path_id is None or confirmed_at is None:
@@ -265,6 +272,16 @@ def map_snapshot_to_data_v1(
             f"measurement_started_at_utc - traffic_started_at_utc ({warmup_bins * delta_s}s)."
         )
 
+    fmt_cache: dict[str, str] = {}
+
+    def _fmt(ts: str) -> str:
+        cached = fmt_cache.get(ts)
+        if cached is not None:
+            return cached
+        res = _format_utc(ts)
+        fmt_cache[ts] = res
+        return res
+
     history_rows: list[dict[str, Any]] = []
     for item in snapshot.history:
         is_missing_evidence = (
@@ -295,11 +312,11 @@ def map_snapshot_to_data_v1(
             {
                 "flow_group_id": item.flow_group_id,
                 "bin_index": int(item.bin_index),
-                "window_start_utc": _format_utc(item.window_start_utc),
-                "window_end_utc": _format_utc(item.window_end_utc),
+                "window_start_utc": _fmt(item.window_start_utc),
+                "window_end_utc": _fmt(item.window_end_utc),
                 "requested_mbps": float(item.requested_mbps) if item.requested_mbps is not None else None,
-                "released_at_utc": _format_utc(item.released_at_utc) if item.released_at_utc is not None else None,
-                "available_at_utc": _format_utc(item.available_at_utc) if item.available_at_utc is not None else None,
+                "released_at_utc": _fmt(item.released_at_utc) if item.released_at_utc is not None else None,
+                "available_at_utc": _fmt(item.available_at_utc) if item.available_at_utc is not None else None,
                 "valid": bool(item.valid),
                 # Per online_store.py:365-370, when Data has no row for (flow, bin), all
                 # evidence fields including reason MUST be None; when Data has a row with

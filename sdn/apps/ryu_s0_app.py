@@ -42,7 +42,12 @@ from sdn.flow_management.rule_installer import BootstrapInstallReport, RuleInsta
 from sdn.flow_management.ryu_openflow_driver import RyuDriverConfig, RyuOpenFlowDriver
 from sdn.flow_management.switch_driver import SwitchDriverError, SwitchPhaseTag
 from sdn.route_verification.rule_verifier import RuleVerifier, RuleVerifierConfig
-from sdn.schemas.state_models import RoutingStateSnapshot, VerificationEvidence
+from sdn.schemas.state_models import (
+    RoutingHistoryInterval,
+    RoutingStateSnapshot,
+    VerificationEvidence,
+    VerificationStatus,
+)
 
 # 8 directed intra-edge host pairs (excluded from the 48 canonical inter-edge TE flows)
 INTRA_EDGE_HOST_PAIRS: tuple[tuple[str, str, str, int, int], ...] = (
@@ -397,10 +402,38 @@ class S0ControllerOrchestrator:
         self._worker_lock = threading.Lock()
         self._bootstrapped = False
         self._run_initialized = False
+        self._hydrated_from_restart = False
+        self._hydrated_state_version: Optional[int] = None
         self._readiness_state = S0ReadinessState.WAITING_FOR_SWITCHES
         self._last_report: Optional[S0BootstrapReport] = None
         self._cached_flow_evidences: dict[str, CachedFlowVerificationEvidence] = {}
         self._reconcile_attempt_count = 0
+
+        # Existing-run OS-Ken process restart hydration from durable local outbox (REQ-13, REQ-16):
+        # Never reset an existing run to bootstrap v1 or fabricate VERIFIED routes.
+        if self._data_publisher is not None and hasattr(
+            self._data_publisher, "get_latest_persisted_routing_state"
+        ):
+            persisted_rs = self._data_publisher.get_latest_persisted_routing_state(
+                self._config.run_id
+            )
+            if persisted_rs is not None and int(persisted_rs["state_version"]) >= 1:
+                hydrated_sv = int(persisted_rs["state_version"])
+                prior_ivs = [
+                    RoutingHistoryInterval.from_dict(d)
+                    for d in (persisted_rs.get("routing_history_intervals") or ())
+                    if isinstance(d, dict)
+                ]
+                self._state_manager.hydrate_existing_run_for_restart(
+                    self._config.run_id,
+                    state_version=hydrated_sv,
+                    restarted_at_utc=str(persisted_rs.get("published_at_utc") or _utc_now_rfc3339()),
+                    prior_routing_history=prior_ivs or None,
+                )
+                self._run_initialized = True
+                self._hydrated_from_restart = True
+                self._hydrated_state_version = hydrated_sv
+                self._readiness_state = S0ReadinessState.RECONCILIATION_REQUIRED
 
     @property
     def topology(self) -> TopologyRegistry:
@@ -592,16 +625,26 @@ class S0ControllerOrchestrator:
         if not unregistered or eff_dpid is None:
             return False
         dpid_int = int(eff_dpid)
+        disconnected_snap: Optional[RoutingStateSnapshot] = None
+        disconnected_ts: Optional[str] = None
         with self._lock:
             self.invalidate_flow_evidence(dpid=dpid_int)
             if self._run_initialized:
                 self._readiness_state = S0ReadinessState.RECONCILIATION_REQUIRED
                 if not self._state_manager.is_reconcile_required(self._config.run_id):
+                    disconnected_ts = _utc_now_rfc3339()
                     self._decision_handler.notify_controller_restart(
-                        self._config.run_id, _utc_now_rfc3339()
+                        self._config.run_id, disconnected_ts
+                    )
+                    disconnected_snap = self._state_manager.get_routing_state(
+                        self._config.run_id
                     )
             else:
                 self._readiness_state = S0ReadinessState.WAITING_FOR_SWITCHES
+        if disconnected_snap is not None:
+            self._publish_routing_state_to_data(
+                disconnected_snap, published_at_utc=disconnected_ts
+            )
         return True
 
     def handle_state_change_event(
@@ -1049,6 +1092,66 @@ class S0ControllerOrchestrator:
                 self._last_report = report
                 return report
 
+            # Existing-run OS-Ken process restart path (`REQ-13`, `REQ-16`):
+            # NEVER blindly overwrite live OVS rules (e.g. P2) with bootstrap P1 or re-publish v1.
+            # Instead, perform non-destructive physical FlowStats reconciliation across P1/P2.
+            if self._hydrated_from_restart:
+                self._driver.set_verification_budget_deadline(0.0)
+                try:
+                    reconciled_snap = self._verify_or_reconcile_after_traffic_locked(ts)
+                finally:
+                    self._driver.set_verification_budget_deadline(None)
+                with self._lock:
+                    self._bootstrapped = True
+                    snap = reconciled_snap or self._state_manager.get_routing_state(self._config.run_id)
+                    all_48_verified = bool(
+                        reconciled_snap is not None
+                        and not snap.reconcile_required
+                        and snap.routing_state_complete
+                    )
+                    verified_cnt = sum(
+                        1 for e in snap.routing_state if e.verification_status == VerificationStatus.VERIFIED
+                    )
+                    if all_48_verified:
+                        self._readiness_state = S0ReadinessState.VERIFIED
+                    else:
+                        self._readiness_state = S0ReadinessState.RECONCILIATION_REQUIRED
+                    current_readiness = self._readiness_state
+
+                report = S0BootstrapReport(
+                    run_id=self._config.run_id,
+                    topology_version=self._topology.topology_version,
+                    topology_hash=self._topology.topology_hash,
+                    connected_dpids=self._driver.connected_dpids,
+                    bootstrapped_48_inter_edge_installed=True,
+                    verified_48_flows=all_48_verified,
+                    state_version=snap.state_version,
+                    reconcile_required=snap.reconcile_required,
+                    pingall_inter_edge_only_ready=True,
+                    pingall_full_mesh_ready=bool(
+                        helpers_ok and self._config.enable_intra_edge_l3 and self._config.enable_arp_edge_local_flood
+                    ),
+                    intra_edge_pairs_covered=bool(helpers_ok and self._config.enable_intra_edge_l3),
+                    arp_handling_configured=bool(helpers_ok and self._config.enable_arp_edge_local_flood),
+                    note=(
+                        f"Existing-run process restart hydrated at v{self._hydrated_state_version}; "
+                        + (
+                            f"all 48 active OVS paths reconciled monotonically to v{snap.state_version}."
+                            if all_48_verified
+                            else f"reconciling live OVS FlowStats ({verified_cnt}/48 verified)."
+                        )
+                    ),
+                    readiness_state=current_readiness,
+                    rules_readback_ok=True,
+                    helpers_installed_ok=helpers_ok,
+                    failed_stage=None,
+                    verified_flow_count=verified_cnt,
+                    pending_traffic_flow_count=48 - verified_cnt,
+                    port_validation_report=port_report,
+                )
+                self._last_report = report
+                return report
+
             # During initial S0 bootstrap (before traffic starts), do not block 48x1.0s
             # waiting on zero counters; use immediate read-back and let the non-blocking
             # reconcile loop verify flows incrementally once traffic arrives.
@@ -1110,6 +1213,13 @@ class S0ControllerOrchestrator:
                 else:
                     self._readiness_state = S0ReadinessState.VERIFICATION_PENDING
                 current_readiness = self._readiness_state
+
+            if rules_installed_ok:
+                self._publish_routing_state_to_data(
+                    snap,
+                    evidences=install_rep.verified_evidences if all_48_verified else None,
+                    published_at_utc=ts,
+                )
 
             pingall_inter_edge = bool(rules_installed_ok)
             pingall_full = bool(
@@ -1204,10 +1314,17 @@ class S0ControllerOrchestrator:
                 init_pid = self._topology.get_initial_candidate_path(fid).path_id
                 init_plan = self._compiler.compile_path(init_pid)
 
-                # Step 1: Check if accumulated evidence for `fid` is still valid
+                # Step 1: Check if accumulated evidence for `fid` is still valid (preserving P1 OR P2!)
+                with self._lock:
+                    cached_entry = self._cached_flow_evidences.get(fid)
+                cached_plan = (
+                    self._compiler.compile_path(cached_entry.path_id)
+                    if cached_entry is not None
+                    else init_plan
+                )
                 cached_ev = self._validate_cached_flow_evidence(
                     run_id=self._config.run_id,
-                    compiled_plan=init_plan,
+                    compiled_plan=cached_plan,
                     now_utc=ts,
                 )
                 if cached_ev is not None:
@@ -1367,7 +1484,56 @@ class S0ControllerOrchestrator:
             with self._lock:
                 self._readiness_state = S0ReadinessState.VERIFIED
                 self._bootstrapped = True
+            self._publish_routing_state_to_data(snap, evidences=evidences, published_at_utc=ts)
             return snap
+
+    def _publish_routing_state_to_data(
+        self,
+        routing_snap: RoutingStateSnapshot,
+        *,
+        evidences: Optional[Mapping[str, VerificationEvidence]] = None,
+        published_at_utc: Optional[str] = None,
+    ) -> None:
+        """
+        Publish `RoutingState` (initial pending v1 UNKNOWN or verified v1/v2+ VERIFIED)
+        through the durable `DataEventPublisher` outbox in strict version order, plus
+        M8 `RoutingHistory` / `VerificationEvidence` events once verified.
+        Never fabricates ACK or VERIFIED evidence, and never crashes S0/OVS if Data is down.
+        """
+        pub = self._data_publisher
+        if pub is None:
+            return
+        try:
+            dep_key: Optional[str] = None
+            if routing_snap.state_version > 1:
+                prev_key = f"routing_state:{routing_snap.run_id}:v{routing_snap.state_version - 1}"
+                if prev_key in pub._records:
+                    dep_key = prev_key
+            pub.publish_routing_state(
+                routing_snap,
+                deliver_now=True,
+                published_at_utc=published_at_utc,
+                depends_on_dedup_key=dep_key,
+            )
+            if not routing_snap.reconcile_required and routing_snap.routing_state_complete:
+                intervals = self._state_manager.get_routing_history(routing_snap.run_id)
+                if intervals:
+                    pub.publish_routing_history(
+                        routing_snap.run_id,
+                        routing_snap.state_version,
+                        intervals,
+                        deliver_now=False,
+                    )
+                if evidences:
+                    for fid in sorted(evidences.keys(), key=lambda x: int(x, 16)):
+                        pub.publish_verification_evidence(
+                            routing_snap.run_id,
+                            evidences[fid],
+                            deliver_now=False,
+                        )
+        except Exception:
+            # Never fail live switch verification if Data API is temporarily unreachable.
+            pass
 
     def reconcile_after_reconnect_or_traffic(
         self, *, reconciled_at_utc: Optional[str] = None

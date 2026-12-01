@@ -625,16 +625,26 @@ class S0ControllerOrchestrator:
         if not unregistered or eff_dpid is None:
             return False
         dpid_int = int(eff_dpid)
+        disconnected_snap: Optional[RoutingStateSnapshot] = None
+        disconnected_ts: Optional[str] = None
         with self._lock:
             self.invalidate_flow_evidence(dpid=dpid_int)
             if self._run_initialized:
                 self._readiness_state = S0ReadinessState.RECONCILIATION_REQUIRED
                 if not self._state_manager.is_reconcile_required(self._config.run_id):
+                    disconnected_ts = _utc_now_rfc3339()
                     self._decision_handler.notify_controller_restart(
-                        self._config.run_id, _utc_now_rfc3339()
+                        self._config.run_id, disconnected_ts
+                    )
+                    disconnected_snap = self._state_manager.get_routing_state(
+                        self._config.run_id
                     )
             else:
                 self._readiness_state = S0ReadinessState.WAITING_FOR_SWITCHES
+        if disconnected_snap is not None:
+            self._publish_routing_state_to_data(
+                disconnected_snap, published_at_utc=disconnected_ts
+            )
         return True
 
     def handle_state_change_event(

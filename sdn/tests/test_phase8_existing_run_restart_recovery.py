@@ -257,3 +257,94 @@ def test_p8_04_05_06_restart_during_pending_routing_apply_and_data_outage(tmp_pa
     gate_up = orch2.data_publisher.sync_gate_status("run_p8_04", current_state_version=2, ovs_verified=True, ovs_reconcile_required=False)
     assert gate_up["optimization_tick_eligible"] is True
     assert gate_up["data_acknowledged_state_version"] == 2
+
+
+def test_p8_07_restart_preserves_and_closes_prior_routing_history_for_data_consistency(tmp_path: Path) -> None:
+    """
+    Verify that prior routing_history restored during restart hydration does NOT violate
+    UNKNOWN-flow invariants before reconciliation, and that reconcile_run_state() closes
+    every prior open interval at reconciled_at_utc (matching Data online_store.py:204)
+    before opening the new VERIFIED interval.
+    """
+    topo = TopologyRegistry.from_bundle_file(BUNDLE_PATH, csv_config_dir=CSV_DIR)
+    ob = tmp_path / "ob"
+    idem = tmp_path / "idem.sqlite3"
+    t0 = "2026-11-30T16:20:00Z"
+    t_boot = "2026-11-30T16:20:02Z"
+    t_apply = "2026-11-30T16:20:05Z"
+    t_rec = "2026-11-30T16:20:15Z"
+
+    drv = InMemorySwitchDriver(topo)
+    comp = RouteCompiler(topo, FlowMatcher(topo))
+    inst = RuleInstaller(comp, drv, RuleVerifier(comp, drv))
+    sm1 = StateManager(topo)
+    rs1 = sm1.initialize_run("run_p8_07", t0, verification_evidences=None)
+    evs_boot = inst.bootstrap_initial_paths("run_p8_07", t_boot)
+    rs2 = sm1.reconcile_run_state("run_p8_07", verified_evidences=evs_boot, reconciled_at_utc=t_boot, reconciliation_id="boot")
+    dh1 = DecisionHandler(
+        topo,
+        sm1,
+        inst,
+        config=DecisionHandlerConfig(
+            require_registered_snapshot=False,
+            snapshot_validation_policy=SnapshotValidationPolicy.TEST_ONLY_ALLOW_UNREGISTERED,
+        ),
+    )
+    req = ApplyRequest(
+        run_id="run_p8_07",
+        decision_batch_id="batch_p8_07",
+        snapshot_id="snap:run_p8_07:t60:L30:v2",
+        expected_state_version=2,
+        config_version=sm1.config.config_version,
+        forecast_start=t_apply,
+        forecast_end="2026-11-30T16:20:35Z",
+        apply_deadline_utc="2026-11-30T16:20:30Z",
+        changes=(ApplyFlowChange(flow_group_id="0x103", old_path_id="0x103_P1", new_path_id="0x103_P2"),),
+        topology_version=topo.topology_version,
+        topology_hash=topo.topology_hash,
+        snapshot_as_of_utc=t_apply,
+        history_cutoff_utc=t_apply,
+    )
+    resp = dh1.handle_apply_request(req, decision_time_utc=t_apply)
+    assert resp.status.value == "APPLIED" and resp.state_version == 3
+    rs3 = sm1.get_routing_state("run_p8_07")
+
+    pub1 = DataEventPublisher(
+        DataPublisherConfig(endpoint_base_url="http://127.0.0.1:19999", outbox_dir=ob, api_mode="data_v1", api_key="k"),
+        sender_fn=lambda u, p, h, t: (200, '{"inserted":1}'),
+    )
+    pub1.publish_routing_state(rs1, deliver_now=True, published_at_utc=t0)
+    pub1.publish_routing_state(rs2, deliver_now=True, published_at_utc=t_boot)
+    pub1.publish_routing_state(rs3, deliver_now=True, published_at_utc=t_apply)
+
+    # Restart controller: must hydrate cleanly (assert_run_invariants passes with UNKNOWN flows)
+    orch2 = _make_orchestrator("run_p8_07", ob, idem, lambda u, p, h, t: (200, '{"inserted":1}'))
+    assert orch2._hydrated_from_restart is True
+    assert orch2._hydrated_state_version == 3
+    orch2.state_manager.assert_run_invariants("run_p8_07")
+
+    # Discover live OVS paths (0x103 on P2, others on P1) and reconcile at t_rec -> v4
+    ver2 = RuleVerifier(comp, drv)
+    evs_rec = {}
+    for fg in topo.get_all_flow_groups():
+        r = ver2.discover_active_flow_path("run_p8_07", fg.flow_group_id, t_rec)
+        assert r.is_verified and r.evidence is not None
+        evs_rec[fg.flow_group_id] = r.evidence
+    rs4 = orch2.state_manager.reconcile_run_state(
+        "run_p8_07", verified_evidences=evs_rec, reconciled_at_utc=t_rec, reconciliation_id="post_restart_07"
+    )
+    assert rs4.state_version == 4
+
+    # Check 0x103 routing_history matches Data public.routing_history exactly:
+    # [ (t_boot, t_apply, P1), (t_apply, t_rec, P2), (t_rec, None, P2) ]
+    h103 = orch2.state_manager.get_routing_history("run_p8_07", "0x103")
+    assert len(h103) == 3, h103
+    assert (h103[0].path_id, h103[0].valid_from, h103[0].valid_to) == ("0x103_P1", t_boot, t_apply)
+    assert (h103[1].path_id, h103[1].valid_from, h103[1].valid_to) == ("0x103_P2", t_apply, t_rec)
+    assert (h103[2].path_id, h103[2].valid_from, h103[2].valid_to) == ("0x103_P2", t_rec, None)
+
+    # Check an unchanged flow (0x104): [ (t_boot, t_rec, P1), (t_rec, None, P1) ]
+    h104 = orch2.state_manager.get_routing_history("run_p8_07", "0x104")
+    assert len(h104) == 2, h104
+    assert (h104[0].path_id, h104[0].valid_from, h104[0].valid_to) == ("0x104_P1", t_boot, t_rec)
+    assert (h104[1].path_id, h104[1].valid_from, h104[1].valid_to) == ("0x104_P1", t_rec, None)

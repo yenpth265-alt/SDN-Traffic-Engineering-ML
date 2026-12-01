@@ -157,6 +157,7 @@ class _RunStateContainer:
     in_flight_payload_hash: Optional[str] = None
     flows: dict[str, _MutableFlowRecord] = field(default_factory=dict)
     history: dict[str, list[RoutingHistoryInterval]] = field(default_factory=dict)
+    pending_restart_history: dict[str, list[RoutingHistoryInterval]] = field(default_factory=dict)
     uncertainty_gaps: dict[str, list[UncertaintyGapRecord]] = field(default_factory=dict)
     events: list[StateTransitionEvent] = field(default_factory=list)
     finalized_batches: dict[str, _FinalizedBatchRecord] = field(default_factory=dict)
@@ -702,7 +703,7 @@ class StateManager:
         if prior_routing_history:
             for iv in prior_routing_history:
                 if iv.run_id == run_id and iv.flow_group_id in run_state.history:
-                    run_state.history[iv.flow_group_id].append(iv)
+                    run_state.pending_restart_history.setdefault(iv.flow_group_id, []).append(iv)
 
         self._runs[run_id] = run_state
         self._append_event(
@@ -1899,6 +1900,9 @@ class StateManager:
                 last_known_before_gap = staged.uncertainty_gaps[fid][-1].last_known_path_id
 
             if was_unverified_or_unknown or rec.path_id != new_path:
+                if staged.pending_restart_history.get(fid):
+                    staged.history[fid].extend(staged.pending_restart_history[fid])
+                    staged.pending_restart_history[fid] = []
                 self._close_open_history_interval(staged, fid, ev_ts)
                 if was_unverified_or_unknown:
                     self._resolve_open_uncertainty_gap(

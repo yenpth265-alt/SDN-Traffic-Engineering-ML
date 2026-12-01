@@ -348,3 +348,15 @@ def test_p8_07_restart_preserves_and_closes_prior_routing_history_for_data_consi
     assert len(h104) == 2, h104
     assert (h104[0].path_id, h104[0].valid_from, h104[0].valid_to) == ("0x104_P1", t_boot, t_rec)
     assert (h104[1].path_id, h104[1].valid_from, h104[1].valid_to) == ("0x104_P1", t_rec, None)
+
+    # Verify get_routing_history_as_of retains ALL causal intervals even > L seconds after a transition
+    # (matching Data online_store.py:352-374 without dropping intervals closed before cutoff - L).
+    later_as_of = "2026-11-30T16:25:00Z"  # 300s after t_boot (> L=30s)
+    h_as_of = [
+        iv for iv in orch2.state_manager.get_routing_history_as_of("run_p8_07", later_as_of)
+        if iv.flow_group_id == "0x103"
+    ]
+    assert len(h_as_of) == 3, h_as_of
+    assert (h_as_of[0].path_id, h_as_of[0].valid_from, h_as_of[0].valid_to) == ("0x103_P1", t_boot, t_apply)
+    assert (h_as_of[1].path_id, h_as_of[1].valid_from, h_as_of[1].valid_to) == ("0x103_P2", t_apply, t_rec)
+    assert (h_as_of[2].path_id, h_as_of[2].valid_from, h_as_of[2].valid_to) == ("0x103_P2", t_rec, None)

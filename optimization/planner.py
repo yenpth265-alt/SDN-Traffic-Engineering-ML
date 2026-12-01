@@ -37,6 +37,36 @@ from optimization.solver.solver import solve_model
 # Data lưu reason dạng ID (<=256 ký tự) nên không ghép thông điệp tự do vào reason.
 REASON_NO_SOLUTION = "NO_SOLUTION"
 REASON_INVALID_RESULT = "INVALID_RESULT"
+# D-06: giữ NO_IMPROVEMENT (không đổi sang BELOW_IMPROVEMENT) để đồng bộ Data/SDN/test hiện có.
+REASON_NO_IMPROVEMENT = "NO_IMPROVEMENT"
+
+# Bảng reason cố định mà Optimization phát ra trong DecisionBatch/audit (Data/QA đối chiếu).
+DECISION_REASON_CODES = (
+    "NO_TRIGGER",
+    "FORECAST_BELOW_THRESHOLD",
+    "BUDGET_ZERO",
+    REASON_NO_SOLUTION,
+    REASON_INVALID_RESULT,
+    REASON_NO_IMPROVEMENT,
+    "NO_EFFECTIVE_CHANGE",
+    "REROUTED",
+)
+
+
+def _feasible_policy_violation(config: Mapping[str, Any]) -> str | None:
+    """D-07: chính sách nhận nghiệm Feasible (chưa chứng minh tối ưu).
+
+    - accept_feasible (mặc định True theo đề xuất D-07): False thì chỉ nhận Optimal.
+    - max_gap (mặc định None = chưa khóa, chốt sau pilot): khi đã đặt mà solver không cung cấp
+      gap đo được thì từ chối (fail-closed), không tự suy gap.
+    Hai khóa này không nằm trong DEFAULT_OPTIMIZATION_CONFIG để không đổi optimizer_config_hash
+    của các profile hiện tại; owner thêm vào optimization.yaml khi đã thống nhất.
+    """
+    if not bool(config.get("accept_feasible", True)):
+        return "FEASIBLE_NOT_ACCEPTED: accept_feasible=false, chỉ nhận nghiệm Optimal"
+    if config.get("max_gap") is not None:
+        return "FEASIBLE_GAP_UNKNOWN: max_gap đã đặt nhưng solver không cung cấp gap đo được"
+    return None
 
 # Các status làm mất tính liên tục của chuỗi U_current: reset trigger counter.
 _HISTORY_RESET_STATUSES = frozenset(
@@ -415,6 +445,13 @@ def run_planner(
         # Reason là mã cố định; trạng thái gốc của solver nằm trong solver_status.
         return _build_kept_result(REASON_NO_SOLUTION, solver_status=status, solve_ms=solve_ms)
 
+    if status == "Feasible":
+        feasible_violation = _feasible_policy_violation(merged_config)
+        if feasible_violation is not None:
+            kept = _build_kept_result(REASON_NO_SOLUTION, solver_status=status, solve_ms=solve_ms)
+            kept["reason_detail"] = feasible_violation
+            return kept
+
     # CF-15: Hậu kiểm nghiệm MILP độc lập trước khi kiểm tra hysteresis và serialize
     post_ok, post_msg, selected_paths = validate_post_solve_solution(
         topology=topology,
@@ -442,7 +479,7 @@ def run_planner(
     n_changes = sum(1 for f in F if selected_paths[f] != current_selected[f])
     if not check_hysteresis(J_old, J_new, n_changes, float(merged_config["h"])):
         return _build_kept_result(
-            "NO_IMPROVEMENT",
+            REASON_NO_IMPROVEMENT,
             solver_status=status,
             u_after=U_new,
             j_after=J_new,

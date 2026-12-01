@@ -194,3 +194,67 @@ def test_decision_fixtures_pass_data_contract(name):
     opt = wire["optimizer_result"]
     if name.startswith("wire/"):
         assert opt["config_hash"] != opt["optimizer_config_hash"]
+
+
+def _feasible_run(monkeypatch, **cfg_overrides):
+    import optimization.planner as planner
+    topology, forecast, routing = _kept_inputs()
+    first, second = topology["F"][0], topology["F"][1]
+
+    def fake_solve(*a, **kw):
+        x_vals = {f: {p: 0 for p in topology["P"][f]} for f in topology["F"]}
+        for f in topology["F"]:
+            x_vals[f][topology["P"][f][0]] = 1
+        return "Feasible", 0.5, 0.5, {f: 0 for f in topology["F"]}, x_vals, 1.0
+
+    monkeypatch.setattr(planner, "solve_model", fake_solve)
+    monkeypatch.setattr(planner, "validate_post_solve_solution",
+                        lambda **kw: (True, "OK", {f: topology["P"][f][0] for f in topology["F"]}))
+    cfg = dict(_base_config(4), **cfg_overrides)
+    return run_planner(forecast, routing, [.95], cfg, topology_override=topology, now_utc=NOW, tick_id="9",
+                       apply_deadline_utc=(NOW + timedelta(milliseconds=900)).isoformat())
+
+
+def test_d07_feasible_is_accepted_by_default_and_post_checked(monkeypatch):
+    result = _feasible_run(monkeypatch)
+    # Nghiệm Feasible đi tiếp qua hậu kiểm; không đổi tuyến nên kết thúc NO_EFFECTIVE_CHANGE/NO_IMPROVEMENT.
+    assert result["status"] == "KEPT" and result["reason"] in ("NO_IMPROVEMENT", "NO_EFFECTIVE_CHANGE")
+    assert result["decision_batch"]["optimizer_result"]["solver_status"] == "Feasible"
+
+
+@pytest.mark.parametrize("overrides, detail", [
+    ({"accept_feasible": False}, "FEASIBLE_NOT_ACCEPTED"),
+    ({"max_gap": 0.01}, "FEASIBLE_GAP_UNKNOWN"),
+])
+def test_d07_feasible_policy_fails_closed(monkeypatch, overrides, detail):
+    result = _feasible_run(monkeypatch, **overrides)
+    assert result["status"] == "KEPT" and result["reason"] == "NO_SOLUTION"
+    assert result["reason_detail"].startswith(detail)
+    assert result["apply_request"] is None
+
+
+def test_d07_cbc_time_limited_incumbent_is_reported_feasible():
+    import pulp
+    import optimization.solver.solver as solver
+
+    class _Var:
+        def __init__(self, value):
+            self.varValue = value
+
+    class _TimeLimitedProb:
+        objective = _Var(0.5)
+
+        def solve(self, *a, **kw):
+            # CBC: status 1 ("Optimal") nhưng sol_status = nghiệm nguyên khả thi khi chạm time limit.
+            self.status, self.sol_status = 1, pulp.LpSolutionIntegerFeasible
+
+    flows, paths = ["0x103"], {"0x103": ["0x103_P1", "0x103_P2"]}
+    x = {"0x103": {"0x103_P1": _Var(1), "0x103_P2": _Var(0)}}
+    status = solver.solve_model(_TimeLimitedProb(), x, {"0x103": _Var(0)}, _Var(0.5), flows, paths, 200)[0]
+    assert status == "Feasible"
+
+
+def test_d06_reason_codes_are_fixed_and_bounded():
+    from optimization.planner import DECISION_REASON_CODES
+    assert "NO_IMPROVEMENT" in DECISION_REASON_CODES and "BELOW_IMPROVEMENT" not in DECISION_REASON_CODES
+    assert all(code.isupper() and len(code) <= 256 for code in DECISION_REASON_CODES)

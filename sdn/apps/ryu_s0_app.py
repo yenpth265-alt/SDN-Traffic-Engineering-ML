@@ -43,6 +43,7 @@ from sdn.flow_management.ryu_openflow_driver import RyuDriverConfig, RyuOpenFlow
 from sdn.flow_management.switch_driver import SwitchDriverError, SwitchPhaseTag
 from sdn.route_verification.rule_verifier import RuleVerifier, RuleVerifierConfig
 from sdn.schemas.state_models import (
+    RoutingHistoryInterval,
     RoutingStateSnapshot,
     VerificationEvidence,
     VerificationStatus,
@@ -418,10 +419,16 @@ class S0ControllerOrchestrator:
             )
             if persisted_rs is not None and int(persisted_rs["state_version"]) >= 1:
                 hydrated_sv = int(persisted_rs["state_version"])
+                prior_ivs = [
+                    RoutingHistoryInterval.from_dict(d)
+                    for d in (persisted_rs.get("routing_history_intervals") or ())
+                    if isinstance(d, dict)
+                ]
                 self._state_manager.hydrate_existing_run_for_restart(
                     self._config.run_id,
                     state_version=hydrated_sv,
                     restarted_at_utc=str(persisted_rs.get("published_at_utc") or _utc_now_rfc3339()),
+                    prior_routing_history=prior_ivs or None,
                 )
                 self._run_initialized = True
                 self._hydrated_from_restart = True

@@ -26,11 +26,13 @@ Responsibilities:
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import copy
 from dataclasses import dataclass, replace
 from datetime import timedelta
 import math
-from typing import Mapping, Optional, Protocol, Sequence, runtime_checkable
+import threading
+from typing import Callable, Mapping, Optional, Protocol, Sequence, runtime_checkable
 
 from sdn.controller.state_manager import (
     StateManager,
@@ -62,6 +64,20 @@ class ForbiddenDemandSourceError(SnapshotCreationError, ValueError):
     """
     Raised when a caller or provider attempts to supply `goodput_mbps`, `port_tx_mbps`,
     `port_counter`, or `unreleased_demand_plan` as `requested_mbps` (REQ-03, AC-S10).
+    """
+
+
+class SnapshotImmutabilityConflictError(SnapshotCreationError, ValueError):
+    """
+    Raised when retrying an already-closed `(run_id, snapshot_id)` after cache eviction
+    or restart would produce a different `content_hash` (AC-D05, AC-D10).
+    """
+
+
+class SnapshotReplayUnavailableError(SnapshotCreationError):
+    """
+    Raised when durable snapshot/hash lookup fails during replay of an evicted snapshot
+    and SDN must fail closed rather than silently fabricating a mutated snapshot.
     """
 
 
@@ -323,6 +339,8 @@ class SnapshotCreatorConfig:
     config_hash: str = "sdn_config_v1_hash"
     strict_raise_on_forbidden_source: bool = False
     max_retained_closed_snapshots: int = 32
+    max_retained_snapshot_hashes: int = 4096
+    max_retained_run_origins: int = 64
     default_origin_refs: OriginRefs = OriginRefs(
         run_started_at_utc="2026-11-12T08:59:00Z",
         traffic_started_at_utc="2026-11-12T08:59:00Z",
@@ -330,6 +348,18 @@ class SnapshotCreatorConfig:
         warmup_s=60,
         delta_s=1,
     )
+
+    def __post_init__(self) -> None:
+        for field_name, min_val in (
+            ("max_retained_closed_snapshots", 0),
+            ("max_retained_snapshot_hashes", 0),
+            ("max_retained_run_origins", 1),
+        ):
+            val = getattr(self, field_name)
+            if isinstance(val, bool) or not isinstance(val, int) or val < min_val:
+                raise ValueError(
+                    f"{field_name} must be an integer >= {min_val}, got {val!r}."
+                )
 
 
 class SnapshotCreator:
@@ -354,16 +384,20 @@ class SnapshotCreator:
         config: Optional[SnapshotCreatorConfig] = None,
         *,
         link_telemetry_provider: Optional[LinkTelemetryProviderProtocol] = None,
+        durable_hash_lookup: Optional[Callable[[str, str], Optional[str]]] = None,
+        durable_snapshot_lookup: Optional[Callable[[str, str], Optional[Snapshot]]] = None,
     ) -> None:
         self._topology = topology_registry
         self._state_manager = state_manager
         self._demand_provider = demand_provider
         self._config = config or SnapshotCreatorConfig()
         self._link_provider = link_telemetry_provider
-        self._origins_by_run: dict[str, OriginRefs] = {}
-        self._closed_snapshots: dict[tuple[str, str], Snapshot] = {}
-        self._closed_snapshot_order: list[tuple[str, str]] = []
-        self._closed_snapshot_hashes: dict[tuple[str, str], str] = {}
+        self._durable_hash_lookup = durable_hash_lookup
+        self._durable_snapshot_lookup = durable_snapshot_lookup
+        self._lock = threading.RLock()
+        self._origins_by_run: OrderedDict[str, OriginRefs] = OrderedDict()
+        self._closed_snapshots: OrderedDict[tuple[str, str], Snapshot] = OrderedDict()
+        self._closed_snapshot_hashes: OrderedDict[tuple[str, str], str] = OrderedDict()
 
     @property
     def topology(self) -> TopologyRegistry:
@@ -386,17 +420,44 @@ class SnapshotCreator:
         parse_utc_timestamp(origin_refs.run_started_at_utc)
         parse_utc_timestamp(origin_refs.traffic_started_at_utc)
         parse_utc_timestamp(origin_refs.measurement_started_at_utc)
-        self._origins_by_run[run_id] = origin_refs
+        with self._lock:
+            self._origins_by_run[run_id] = origin_refs
+            max_orig = self._config.max_retained_run_origins
+            while len(self._origins_by_run) > max_orig:
+                oldest_run = next(iter(self._origins_by_run))
+                if oldest_run == run_id:
+                    break
+                self._origins_by_run.pop(oldest_run, None)
 
     def get_run_origin_refs(self, run_id: str) -> OriginRefs:
         """Return registered `OriginRefs` for `run_id` or the configured default."""
-        return self._origins_by_run.get(run_id, self._config.default_origin_refs)
+        with self._lock:
+            return self._origins_by_run.get(run_id, self._config.default_origin_refs)
 
     def get_closed_snapshot(
         self, run_id: str, snapshot_id: str
     ) -> Optional[Snapshot]:
         """Return a previously created immutable `Snapshot` by `(run_id, snapshot_id)`."""
-        return self._closed_snapshots.get((run_id, snapshot_id))
+        with self._lock:
+            return self._closed_snapshots.get((run_id, snapshot_id))
+
+    def get_closed_snapshot_hash(
+        self, run_id: str, snapshot_id: str
+    ) -> Optional[str]:
+        """Return the recorded `content_hash` for `(run_id, snapshot_id)` if retained or durably known."""
+        key = (run_id, snapshot_id)
+        with self._lock:
+            h = self._closed_snapshot_hashes.get(key)
+        if h is not None:
+            return h
+        if self._durable_hash_lookup is not None:
+            try:
+                return self._durable_hash_lookup(run_id, snapshot_id)
+            except Exception as exc:
+                raise SnapshotReplayUnavailableError(
+                    f"Durable snapshot hash lookup failed for ({run_id!r}, {snapshot_id!r}): {exc}"
+                ) from exc
+        return None
 
     @staticmethod
     def _is_forbidden_source(source_kind: Optional[str]) -> bool:
@@ -509,10 +570,29 @@ class SnapshotCreator:
         )
 
         # Immutability guard (AC-D05, AC-D10): if this exact (run_id, snapshot_id) was already
-        # closed, return the frozen Snapshot so late arrivals can NEVER mutate it.
-        existing = self._closed_snapshots.get((run_id, eff_snapshot_id))
-        if existing is not None:
-            return existing
+        # closed in RAM or durable storage, return the frozen Snapshot so late arrivals can NEVER mutate it.
+        key = (run_id, eff_snapshot_id)
+        with self._lock:
+            existing = self._closed_snapshots.get(key)
+            if existing is not None:
+                return existing
+        if self._durable_snapshot_lookup is not None:
+            try:
+                durable_snap = self._durable_snapshot_lookup(run_id, eff_snapshot_id)
+            except Exception as exc:
+                raise SnapshotReplayUnavailableError(
+                    f"Durable snapshot lookup failed for ({run_id!r}, {eff_snapshot_id!r}): {exc}"
+                ) from exc
+            if durable_snap is not None:
+                with self._lock:
+                    prior_h = self._closed_snapshot_hashes.get(key)
+                    if prior_h is not None and durable_snap.content_hash != prior_h:
+                        raise SnapshotImmutabilityConflictError(
+                            f"Durable snapshot hash mismatch for ({run_id!r}, {eff_snapshot_id!r}): "
+                            f"expected {prior_h!r}, got {durable_snap.content_hash!r}."
+                        )
+                    self._store_closed_snapshot_locked(key, durable_snap)
+                return durable_snap
 
         all_flows = self._topology.get_all_flow_groups()
         canonical_flow_ids = tuple(fg.flow_group_id for fg in all_flows)
@@ -871,14 +951,52 @@ class SnapshotCreator:
 
         digest = compute_snapshot_content_hash(provisional_snapshot)
         final_snapshot = replace(provisional_snapshot, content_hash=digest)
-        key = (run_id, eff_snapshot_id)
-        self._closed_snapshots[key] = final_snapshot
-        self._closed_snapshot_hashes[key] = digest
-        self._closed_snapshot_order.append(key)
-        max_ret = int(self._config.max_retained_closed_snapshots)
-        if max_ret > 0:
-            while len(self._closed_snapshots) > max_ret and self._closed_snapshot_order:
-                oldest = self._closed_snapshot_order.pop(0)
-                if oldest != key:
-                    self._closed_snapshots.pop(oldest, None)
+        with self._lock:
+            existing = self._closed_snapshots.get(key)
+            if existing is not None:
+                if existing.content_hash != digest:
+                    raise SnapshotImmutabilityConflictError(
+                        f"Concurrent snapshot immutability conflict for ({run_id!r}, {eff_snapshot_id!r}): "
+                        f"existing={existing.content_hash!r} != computed={digest!r}."
+                    )
+                return existing
+
+            prior_hash = self._closed_snapshot_hashes.get(key)
+            if prior_hash is None and self._durable_hash_lookup is not None:
+                try:
+                    prior_hash = self._durable_hash_lookup(run_id, eff_snapshot_id)
+                except Exception as exc:
+                    raise SnapshotReplayUnavailableError(
+                        f"Durable snapshot hash lookup failed for ({run_id!r}, {eff_snapshot_id!r}): {exc}"
+                    ) from exc
+
+            if prior_hash is not None and prior_hash != digest:
+                raise SnapshotImmutabilityConflictError(
+                    f"Closed snapshot ({run_id!r}, {eff_snapshot_id!r}) cannot be mutated after eviction/restart: "
+                    f"recorded content_hash={prior_hash!r} != recomputed content_hash={digest!r}."
+                )
+
+            self._store_closed_snapshot_locked(key, final_snapshot)
         return final_snapshot
+
+    def _store_closed_snapshot_locked(
+        self, key: tuple[str, str], snapshot: Snapshot
+    ) -> None:
+        """Atomically store a closed snapshot and its content hash under FIFO bounds (`0` = unbounded)."""
+        max_snaps = self._config.max_retained_closed_snapshots
+        self._closed_snapshots[key] = snapshot
+        if max_snaps > 0:
+            while len(self._closed_snapshots) > max_snaps:
+                oldest_key = next(iter(self._closed_snapshots))
+                if oldest_key == key:
+                    break
+                self._closed_snapshots.pop(oldest_key, None)
+
+        max_hashes = self._config.max_retained_snapshot_hashes
+        self._closed_snapshot_hashes[key] = snapshot.content_hash
+        if max_hashes > 0:
+            while len(self._closed_snapshot_hashes) > max_hashes:
+                oldest_hkey = next(iter(self._closed_snapshot_hashes))
+                if oldest_hkey == key:
+                    break
+                self._closed_snapshot_hashes.pop(oldest_hkey, None)

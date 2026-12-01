@@ -261,6 +261,11 @@ class DataEventPublisher:
         self._prebuilt_wire_bytes: int = 0
         self._evicted_delivered_snapshot_payloads: int = 0
         self._order: list[str] = []
+        self._pending_order: OrderedDict[str, None] = OrderedDict()
+        self._max_acked_sv_by_run: dict[str, int] = {}
+        self._delivered_count: int = 0
+        self._last_delivery_failed: bool = False
+        self._snapshot_content_hashes: OrderedDict[tuple[str, str], str] = OrderedDict()
         self._in_flight_keys: set[str] = set()
         self._pending_audits: dict[str, dict[str, Any]] = {}
         self._durable_corruption_detected: bool = False
@@ -456,6 +461,7 @@ class DataEventPublisher:
                     )
                     self._records[dk] = evt
                     self._order.append(dk)
+                    self._index_record_locked(evt, raw_payload=raw_payload)
                     if evt.acked_at_utc is not None:
                         if (
                             self._last_successful_delivery_utc is None
@@ -670,6 +676,7 @@ class DataEventPublisher:
             if raw_wire_bytes is not None and content_sha256 is not None:
                 self._put_prebuilt_wire_locked(dedup_key, raw_wire_bytes, content_sha256)
             self._order.append(dedup_key)
+            self._index_record_locked(rec, raw_payload=payload)
             self._init_trace_locked(
                 dedup_key=dedup_key,
                 event_type=event_type,
@@ -1337,11 +1344,13 @@ class DataEventPublisher:
                             )
                             ack_persist_ms = (time.monotonic() - ack_t0) * 1000.0
                             self._records[dedup_key] = delivered
+                            self._mark_record_delivered_locked(delivered)
                             if evict_snap_payload:
                                 self._evicted_delivered_snapshot_payloads += 1
                             self._pop_prebuilt_wire_locked(dedup_key)
                             self._last_successful_delivery_utc = acked_at
                             self._last_error = None
+                            self._last_delivery_failed = False
                             tr = self._traces.get(dedup_key)
                             if tr is not None:
                                 tr["http_start_mono"] = http_t0
@@ -1383,7 +1392,9 @@ class DataEventPublisher:
             )
             with self._lock:
                 self._records[dedup_key] = still_pending
+                self._pending_order.setdefault(dedup_key, None)
                 self._last_error = last_err
+                self._last_delivery_failed = True
                 tr = self._traces.get(dedup_key)
                 if tr is not None:
                     tr["http_start_mono"] = http_t0
@@ -1398,11 +1409,58 @@ class DataEventPublisher:
             with self._lock:
                 self._in_flight_keys.discard(dedup_key)
 
+    def _index_record_locked(
+        self,
+        rec: OutboxEventRecord,
+        *,
+        raw_payload: Optional[Mapping[str, Any]] = None,
+    ) -> None:
+        """Maintain O(N_pending) pending queue, O(1) max ACKed SV, and bounded snapshot hash index."""
+        if rec.status == DeliveryStatus.DELIVERED:
+            self._pending_order.pop(rec.dedup_key, None)
+            self._delivered_count += 1
+            if rec.event_type == "RoutingStateSnapshot":
+                sv_raw = rec.payload.get("state_version")
+                if isinstance(sv_raw, int) and not isinstance(sv_raw, bool):
+                    prev = self._max_acked_sv_by_run.get(rec.run_id)
+                    if prev is None or sv_raw > prev:
+                        self._max_acked_sv_by_run[rec.run_id] = sv_raw
+        else:
+            self._pending_order.setdefault(rec.dedup_key, None)
+
+        if rec.event_type == "Snapshot":
+            src = raw_payload if isinstance(raw_payload, Mapping) else rec.payload
+            sid = src.get("snapshot_id")
+            ch = src.get("content_hash")
+            if isinstance(sid, str) and sid and isinstance(ch, str) and ch:
+                hkey = (rec.run_id, sid)
+                self._snapshot_content_hashes[hkey] = ch
+                while len(self._snapshot_content_hashes) > 4096:
+                    self._snapshot_content_hashes.popitem(last=False)
+
+    def _mark_record_delivered_locked(self, rec: OutboxEventRecord) -> None:
+        """Transition an in-RAM record from pending to delivered in O(1)."""
+        was_pending = self._pending_order.pop(rec.dedup_key, None) is not None
+        if was_pending or rec.status == DeliveryStatus.DELIVERED:
+            self._delivered_count += 1
+        if rec.event_type == "RoutingStateSnapshot":
+            sv_raw = rec.payload.get("state_version")
+            if isinstance(sv_raw, int) and not isinstance(sv_raw, bool):
+                prev = self._max_acked_sv_by_run.get(rec.run_id)
+                if prev is None or sv_raw > prev:
+                    self._max_acked_sv_by_run[rec.run_id] = sv_raw
+
+    def lookup_snapshot_content_hash(self, run_id: str, snapshot_id: str) -> Optional[str]:
+        """Return the durable/outbox-recorded `content_hash` for `(run_id, snapshot_id)` if known."""
+        with self._lock:
+            return self._snapshot_content_hashes.get((run_id, snapshot_id))
+
     def _select_next_deliverable_key_locked(
         self, attempted_failed: set[str]
     ) -> Optional[tuple[str, bool]]:
         """
-        Select the next deliverable pending outbox key under `self._lock`:
+        Select the next deliverable pending outbox key under `self._lock` in O(N_pending):
+        - Scans only `self._pending_order` (never historical delivered records).
         - Enforces causal `depends_on_dedup_key` (blocked events are never selected early).
         - When `priority_scheduling=True`, prioritizes `CRITICAL_EVENT_TYPES`
           (`RoutingStateSnapshot`, `Snapshot`, `ApplyResponse`) ahead of `AUDIT` events
@@ -1415,11 +1473,12 @@ class DataEventPublisher:
         eligible_audit: list[str] = []
         eligible_fifo: list[str] = []
 
-        for key in self._order:
+        for key in list(self._pending_order.keys()):
             if key in attempted_failed or key in self._in_flight_keys:
                 continue
-            rec = self._records[key]
-            if rec.status != DeliveryStatus.PENDING_DELIVERY:
+            rec = self._records.get(key)
+            if rec is None or rec.status != DeliveryStatus.PENDING_DELIVERY:
+                self._pending_order.pop(key, None)
                 continue
             if rec.depends_on_dedup_key is not None:
                 dep = self._records.get(rec.depends_on_dedup_key)
@@ -1491,9 +1550,7 @@ class DataEventPublisher:
                 attempted_failed.add(key)
 
         with self._lock:
-            still_pending = sum(
-                1 for k in self._order if self._records[k].status == DeliveryStatus.PENDING_DELIVERY
-            ) + len(self._pending_audits)
+            still_pending = len(self._pending_order) + len(self._pending_audits)
         return {"delivered": total_delivered, "pending": still_pending}
 
     def get_delivery_trace(self, dedup_key: str) -> Optional[dict[str, Any]]:
@@ -1628,43 +1685,38 @@ class DataEventPublisher:
         current_state_version: Optional[int],
         ovs_verified: bool = True,
         ovs_reconcile_required: bool = False,
+        dependency_healthy: bool = True,
+        dependency_error: Optional[str] = None,
     ) -> dict[str, Any]:
         """
-        Phase 8 Task D: Durable Data synchronization & optimization tick eligibility gate.
+        Phase 8 Task D + Task E: Durable Data synchronization & optimization tick eligibility gate.
 
-        Computed strictly from persisted outbox records (`outbox_events.jsonl` + `outbox_acked.jsonl`)
-        and persisted pending 48-flow audits (`pending_apply_audits.jsonl`), so controller restarts
-        never produce false-positive eligibility.
-
-        Strictly separates:
-        - `ovs_verified` / `ovs_reconcile_required` (OVS data-plane truth)
-        - `data_acknowledged_state_version` / `data_sync_pending` / `data_reconcile_required` (Data persistence truth)
-        - `optimization_tick_eligible` / `optimization_tick_block_reason` (Runner gating decision)
+        Computed in O(N_pending) strictly from persisted outbox records and O(1) max-ACKed
+        state_version index, failing closed whenever:
+        - Durable corruption or routing conflict exists,
+        - OVS is not verified or requires reconciliation,
+        - Demand-history dependency is unhealthy,
+        - Data endpoint is missing, worker is stopped (when expected), or latest Data delivery failed,
+        - Any RoutingState or ApplyResult audit for `run_id` is still pending ACK.
         """
         with self._lock:
-            acked_versions: list[int] = []
             routing_pending = False
             routing_conflict = False
             routing_conflict_error: Optional[str] = None
             apply_outbox_pending = False
             pending_apply_batches: list[str] = []
 
-            for rec in self._records.values():
-                if rec.run_id != run_id:
+            for key in self._pending_order.keys():
+                rec = self._records.get(key)
+                if rec is None or rec.run_id != run_id or rec.status == DeliveryStatus.DELIVERED:
                     continue
                 if rec.event_type == "RoutingStateSnapshot":
-                    sv_raw = rec.payload.get("state_version")
-                    sv_int = int(sv_raw) if isinstance(sv_raw, int) and not isinstance(sv_raw, bool) else None
-                    if rec.status == DeliveryStatus.DELIVERED:
-                        if sv_int is not None:
-                            acked_versions.append(sv_int)
-                    else:
-                        routing_pending = True
-                        err = rec.last_error or ""
-                        if any(err.startswith(code) for code in ("HTTP_401", "HTTP_403", "HTTP_409", "HTTP_422")):
-                            routing_conflict = True
-                            routing_conflict_error = err
-                elif rec.event_type == "ApplyResponse" and rec.status != DeliveryStatus.DELIVERED:
+                    routing_pending = True
+                    err = rec.last_error or ""
+                    if any(err.startswith(code) for code in ("HTTP_401", "HTTP_403", "HTTP_409", "HTTP_422")):
+                        routing_conflict = True
+                        routing_conflict_error = err
+                elif rec.event_type == "ApplyResponse":
                     apply_outbox_pending = True
                     bid = rec.payload.get("decision_batch_id")
                     if isinstance(bid, str):
@@ -1677,7 +1729,7 @@ class DataEventPublisher:
                     if isinstance(bid, str) and bid not in pending_apply_batches:
                         pending_apply_batches.append(bid)
 
-            data_acked_sv: Optional[int] = max(acked_versions) if acked_versions else None
+            data_acked_sv: Optional[int] = self._max_acked_sv_by_run.get(run_id)
             if current_state_version is not None:
                 if data_acked_sv is None or data_acked_sv < int(current_state_version):
                     routing_pending = True
@@ -1697,6 +1749,12 @@ class DataEventPublisher:
                 block_reason = f"DATA_ROUTING_CONFLICT_RECONCILIATION_REQUIRED:{routing_conflict_error}"
             elif not self._config.endpoint_base_url:
                 block_reason = "DATA_ENDPOINT_NOT_CONFIGURED"
+            elif not dependency_healthy:
+                block_reason = f"DEMAND_HISTORY_UNHEALTHY:{dependency_error or 'UNAVAILABLE'}"
+            elif self._worker_expected and not self._worker_running:
+                block_reason = "DATA_OUTBOX_WORKER_NOT_RUNNING"
+            elif self._last_delivery_failed and self._last_error:
+                block_reason = f"DATA_DELIVERY_UNHEALTHY:{self._last_error}"
             elif current_state_version is None:
                 block_reason = "SDN_STATE_VERSION_UNAVAILABLE"
             elif routing_pending:
@@ -1719,14 +1777,16 @@ class DataEventPublisher:
                 "routing_conflict_detected": bool(routing_conflict),
                 "data_reconcile_required": data_reconcile_required,
                 "reconcile_required": reconcile_required,
+                "dependency_healthy": bool(dependency_healthy),
+                "last_delivery_failed": bool(self._last_delivery_failed),
                 "optimization_tick_eligible": block_reason is None,
                 "optimization_tick_block_reason": block_reason,
             }
 
     def status_summary(self) -> dict[str, Any]:
         with self._lock:
-            pending = sum(1 for r in self._records.values() if r.status == DeliveryStatus.PENDING_DELIVERY)
-            delivered = sum(1 for r in self._records.values() if r.status == DeliveryStatus.DELIVERED)
+            pending = len(self._pending_order)
+            delivered = self._delivered_count
             return {
                 "api_mode": self._config.api_mode,
                 "endpoint_base_url": self._config.endpoint_base_url,

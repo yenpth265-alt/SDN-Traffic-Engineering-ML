@@ -219,3 +219,53 @@ Output: `manifest.json`, `launcher_evidence.json`, `raw/`, `state/*.log`,
 `state/decision-acks.jsonl`, SDN outbox, SQLite audit và pending-apply journal.
 Endpoint 2xx, process exit 0, hoặc metadata trạng thái `ok` không thay bằng chứng chất lượng
 và formal sign-off.
+
+## Lifecycle, control journal và recovery — delta 02/12/2026
+
+Delta Runner ban đầu được triển khai trên `8faa0a7357c081b011e90ca5601cc44b9c90709e` (PR #16), sau đó áp dụng lại không conflict và kiểm thử trên candidate `297f4436bd9c110ea2074cdf7af604b8a8e6844c` (PR #18). Không sửa IF-01–IF-15, C01–C16, D-01–D-08, baseline frozen, model, topology, wire hoặc cấu hình timing. H1 vẫn là phạm vi bắt buộc; H5 experimental. Không mở live gate bằng unit test.
+
+### Lifecycle và tick ledger
+
+| Pha | Mốc UTC / điều kiện | Hành vi |
+|---|---|---|
+| INITIALIZATION | run_started_at_utc | Launcher kiểm tra authorization, database, readiness, initial routing và producer barrier; Runner kiểm tra registration/read-back và SDN health. |
+| WARM_UP | traffic_started_at_utc | Chờ measurement origin; không phát snapshot hoặc decision. |
+| MEASUREMENT | measurement_started_at_utc | Cutoff nguyên, chỉ xét `0 <= cutoff <= measurement_s - H`; cutoff < L giữ status SKIPPED_WARMUP (thiếu history trong measurement, không phải warm-up vật lý). Không bù tick đã qua hoặc padding. |
+| DRAIN | measurement origin + measurement_s | Không phát tick mới; đợi thời gian drain vật lý, producer/correlator theo launcher, rồi kiểm pending apply, decision, ML receipt, audit, Network outbox và SDN sync/reconcile gate. |
+| FINALIZATION | hết physical drain | Native read-back Network/Control trước khi chốt ok; ghi terminal intent, flush audit, PATCH status có ACK và GET read-back. Không thay terminal intent nếu mất ACK. |
+
+Mỗi planned cutoff có đúng một outcome trong `audit.sqlite3`. Tick đang dở có checkpoint progress; nếu được gặp lại, ghi SKIPPED_INTERRUPTED, không tái phát control. Tick trễ ghi SKIPPED_LATE; H5 không tạo control tick ngoài target horizon (4 bin cuối không đủ H, ghi số lượng riêng trong execution status). Tick error/deadline/backpressure/in-flight được ghi độc lập với kết quả gửi event. Event ID ổn định theo run và ledger; gửi lại event chỉ dùng payload đã freeze. Tick đã có outcome không bị đổi thành lỗi khác vì audit ACK thất bại.
+
+Chuỗi điều phối: Routing gate → Snapshot → Data snapshot read-back → Forecast → Data Forecast READY (đủ 48×H và nội dung khớp) → routing gate/version recheck → telemetry → G0 Decision → Decision ACK → SDN Apply/Verify → Data ApplyResult read-back. M0 không gọi ML/apply; M4 giữ oracle riêng. Snapshot invalid/READY mismatch/routing change không dẫn tới apply. Audit dùng run_id, cutoff/tick_id và correlation_id `run_id:cutoff`, snapshot_id, forecast_batch_id, decision_batch_id; stage trace có duration chỉ đo công việc Runner quan sát. Thời gian server-side bên trong request vẫn cần evidence của module.
+
+### Timeout, retry và recovery
+
+- Giữ timeout theo runtime manifest: HTTP 0,2 s; snapshot wait 0,2 s; forecast 300 ms; apply max polls 2; drain 10 s; không đổi deadline 200 ms của G0 hoặc freshness, H, hold-down. Deadline tuyệt đối của tick là measurement origin + cutoff + H; kiểm trước từng stage và ngay trước Decision/Apply POST. SDN tiếp tục thực thi guard của module. Socket timeout không phải hard real-time cancellation; công việc đã gửi có thể chưa kết thúc khi client timeout.
+- Snapshot read-back 404 được poll trong budget; không re-POST snapshot theo cutoff trễ. Không retry mù POST forecast/decision/apply. ML receipt chỉ đánh dấu ACK hợp lệ trước khi ML checkpoint; forecast chưa gửi vì hết hạn không phải pending delivery.
+- Decision được freeze trước POST. ACK không rõ kết quả: đọc lại đúng run/batch ID; chỉ replay nếu nội dung canonical trùng batch đã commit và yêu cầu ACK inserted=0. Apply journal giữ nguyên batch ID/payload và poll status; không gửi lại apply, không sinh batch thay thế khi pending. Nếu Data trả rejection xác định 400/409/422, chỉ bỏ blocking sau GET 404 xác nhận chưa đăng ký; nếu payload xung đột giữ pending. Nếu Decision đã commit nhưng apply chưa gửi/không resolve, giữ pending để QA/SDN reconcile; không tự tạo ApplyResult hoặc sửa routing.
+- ML event, Runner event retry nguyên payload/ID; forecast mất ACK chỉ replay nếu READY read-back xác nhận nội dung đã commit. Forecast chưa rõ kết quả giữ pending; không dùng forecast mới tại drain.
+- Drain là retry có giới hạn bằng monotonic clock giữa các request. Nếu còn pending hoặc output thiếu, không finalize ok. Run status `ok` chỉ là kết quả orchestration/read-back, không phải SLA hay PASS_SYSTEM.
+
+### Artifact và cách xử lý run bị gián đoạn
+
+Các artifact thuộc cùng run state đã pin bởi manifest, không ghi key/DSN/secret vào checkpoint:
+
+| Artifact | Nội dung |
+|---|---|
+| state/<SHA256(run_id)>/audit.sqlite3 | Event outbox ACK, tick progress và outcome, terminal intent immutable |
+| state/<SHA256(run_id)>/decisions.sqlite3 | Canonical Decision freeze, ACK, rejection, ApplyResult read-back |
+| state/<SHA256(run_id)>/pending-apply.json | Journal G0 chưa resolve, giữ nguyên nếu chưa có terminal response |
+| state/<SHA256(run_id)>/ml.sqlite3, ml-receipts.sqlite3 | ML replay và receipt của POST thực sự đã thử |
+| state/<SHA256(run_id)>/execution_status.json | Phase, exact run identity/hash/origins, tick coverage/counts, pending IDs, intended/confirmed terminal status, pass_system=false |
+| state/decision-acks.jsonl, launcher_evidence.json | ACK thực tế xuất từ journal; SQL/native read-back và trạng thái launcher |
+
+Không chạy launcher lần hai cho cùng run ID. Không xóa journal. Với checkout, manifest, profile, environment và các endpoint của **chính run cũ** đã được owner/QA xác nhận vẫn có thể truy cập, dùng:
+
+```bash
+python -m integration.orchestration.runner "$RUN_DIR/manifest.json" \
+  --profile "$RUN_DIR/runtime.yaml" --reconcile-pending
+python -m integration.orchestration.runner "$RUN_DIR/manifest.json" \
+  --profile "$RUN_DIR/runtime.yaml" --recover-finalization
+```
+
+`--reconcile-pending` chỉ poll/reconcile và retry immutable event/ACK, ghi trạng thái DRAINED/UNRESOLVED; không chạy traffic/tick mới, không đổi terminal Data status và không nâng failed thành ok. `--recover-finalization` chỉ dùng khi `FINALIZATION_PENDING`, xác minh manifest và replay đúng terminal intent cũ. Run bị ngắt trước khi có terminal intent cần QA xử lý orphan theo evidence; không resume tự động. Native launcher đã dừng service/OVS thì owner phải khôi phục môi trường phù hợp trước khi có thể reconcile. Không suy diễn DRAINED thành PASS_LIVE.

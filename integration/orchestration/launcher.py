@@ -171,8 +171,6 @@ def execute(args, plan, profile, delivery):
     from ml.deployment import verify_deployment
     from integration.orchestration.context import manifest_to_run
     from integration.orchestration.runner import JsonHTTP, build_runner, exclusive_run
-    from optimization.service_client import OptimizationServiceClient
-    from optimization.result_serializer import build_decision_wire_payload
 
     data_ip, data_port, subnet, sdn_port = local_endpoints(profile)
     selected = verify_deployment(profile["ml_deployment_config"])
@@ -194,18 +192,6 @@ def execute(args, plan, profile, delivery):
         raise ValueError("Launcher evidence already exists")
     decision_log = state / "decision-acks.jsonl"
 
-    class CheckedOptimizationClient(OptimizationServiceClient):
-        def post_decision_batch_to_data(self, decision_batch, endpoint_path="/v1/optimization/decisions"):
-            wire = build_decision_wire_payload(decision_batch)
-            reply = super().post_decision_batch_to_data(decision_batch, endpoint_path)
-            ack_count(reply, "inserted", {0, 1})
-            # Durable evidence of exact wire + Data ACK before the existing client applies.
-            with decision_log.open("a", encoding="utf-8") as stream:
-                stream.write(json.dumps({"decision": wire, "ack": reply}, allow_nan=False) + "\n")
-                stream.flush()
-                os.fsync(stream.fileno())
-            return reply
-
     topology = read_json(Path(profile["network_config_dir"], "topology_bundle.json"))
     now = datetime.now(timezone.utc)
     manifest = bind_origins(Path.cwd(), plan, stamp(now), stamp(now + timedelta(seconds=args.startup_lead_s)))
@@ -215,7 +201,7 @@ def execute(args, plan, profile, delivery):
     finish = t0 + sum(manifest["phases"].values())
     evidence["origins"] = {k: manifest[k] for k in ("run_started_at_utc", "traffic_started_at_utc", "measurement_started_at_utc")}
     run = manifest_to_run(manifest, topology, selected, git_commit=plan["git_commit"], config_version=plan["config_version"])
-    runner, runner_state = build_runner(run, profile, topology, client_type=CheckedOptimizationClient)
+    runner, runner_state = build_runner(run, profile, topology)
     runner_http = JsonHTTP(profile["data_base_url"], {"X-API-Key": os.environ["SDN_RUNNER_KEY"]}, 3)
     network_http = JsonHTTP(profile["data_base_url"], {"X-API-Key": delivery["env"]["DATA_API_KEY"]}, 3)
     sdn_http = JsonHTTP(profile["sdn_base_url"], {"X-SDN-Token": os.environ["SDN_NORTHBOUND_TOKEN"]}, 2)
@@ -306,6 +292,7 @@ def execute(args, plan, profile, delivery):
                     evidence["network"] = verify_network(raw, run, topology, network_http)
                     evidence["delivery_verified"] = True
                     evidence["last_stage"] = "control_readback"
+                    runner.decision_journal.export_acks(decision_log)
                     evidence["control"] = verify_control(run, topology, decision_log, sdn_http)
 
                 runner.before_drain = correlate
@@ -323,7 +310,9 @@ def execute(args, plan, profile, delivery):
                 # Check ownership: never modify a pre-existing run or conflicting registration.
                 try:
                     actual = runner_http("GET", run_path)
-                    if actual.get("manifest") == manifest and actual.get("status") == "running":
+                    if runner.finalization_attempted:
+                        evidence["status_recovery_required"] = not runner.status["data_status_confirmed"]
+                    elif actual.get("manifest") == manifest and actual.get("status") == "running":
                         ack_count(runner_http("PATCH", run_path + "/status", {"status": "failed"}), "updated", {0, 1})
                         evidence["run_status"] = "failed"
                 except Exception:
@@ -335,6 +324,12 @@ def execute(args, plan, profile, delivery):
         evidence["failure_type"] = type(exc).__name__
         raise
     finally:
+        evidence["runner_state"] = str(runner_state.relative_to(directory))
+        if runner.decision_journal is not None and not decision_log.exists():
+            try:
+                runner.decision_journal.export_acks(decision_log)
+            except Exception as exc:
+                evidence["decision_export_error_type"] = type(exc).__name__
         write_new(report_path, evidence)
 
 

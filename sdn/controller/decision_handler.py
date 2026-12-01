@@ -170,6 +170,7 @@ class DecisionHandlerConfig:
     )
     expected_config_hash: Optional[str] = None
     cleanup_old_downstream: bool = False
+    max_registered_snapshots: int = 32
     timing_budget_policy_status: str = "MUST_LOCK_TIMING_BUDGET"
     idempotency_store_status: str = "VOLATILE_IN_MEMORY_MUST_LOCK_DURABLE_STORE"
 
@@ -241,6 +242,7 @@ class DecisionHandler:
         self._config = config or DecisionHandlerConfig()
         self._external_snapshot_lookup = snapshot_lookup
         self._registered_snapshots: dict[tuple[str, str], Snapshot] = {}
+        self._registered_snapshot_order: list[tuple[str, str]] = []
         self._idempotency_store: BatchIdempotencyStoreProtocol = (
             idempotency_store or InMemoryBatchIdempotencyStore()
         )
@@ -267,7 +269,15 @@ class DecisionHandler:
 
     def register_snapshot(self, snapshot: Snapshot) -> None:
         """Register an SDN-created `Snapshot` so `ApplyRequest.snapshot_id` can be verified."""
-        self._registered_snapshots[(snapshot.run_id, snapshot.snapshot_id)] = snapshot
+        key = (snapshot.run_id, snapshot.snapshot_id)
+        self._registered_snapshots[key] = snapshot
+        self._registered_snapshot_order.append(key)
+        max_ret = int(self._config.max_registered_snapshots)
+        if max_ret > 0:
+            while len(self._registered_snapshots) > max_ret and self._registered_snapshot_order:
+                oldest = self._registered_snapshot_order.pop(0)
+                if oldest != key:
+                    self._registered_snapshots.pop(oldest, None)
 
     def get_registered_snapshot(
         self, run_id: str, snapshot_id: str

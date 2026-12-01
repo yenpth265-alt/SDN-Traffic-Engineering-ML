@@ -323,8 +323,12 @@ class SDNRealPostgresV14IntegrationTest(unittest.TestCase):
                 origin_refs=origins,
             )
             self.assertEqual(snap.history_cutoff_utc, _fmt_utc_sec(w_end))
-            # Canonical timestamps may omit trailing fractional zeros.
+            # Canonical timestamps may omit trailing fractional zeros (e.g. .46445Z == .464450Z).
             self.assertEqual(parse_utc_timestamp(snap.snapshot_as_of_utc), as_of_dt)
+            self.assertEqual(
+                parse_utc_timestamp("2026-11-30T11:05:13.46445Z"),
+                parse_utc_timestamp("2026-11-30T11:05:13.464450Z"),
+            )
             self.assertEqual(
                 snap.quality_status,
                 SnapshotQualityStatus.VALID,

@@ -493,6 +493,7 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
                 "demand_channel_status": self._demand_channel_status,
                 "endpoint_base_url": self._config.endpoint_base_url,
                 "api_key_configured": bool(self._config.api_key),
+                "durable": bool(self._config.endpoint_base_url),
                 "timeout_s": float(self._config.timeout_s),
                 "is_healthy": bool(self._is_healthy),
                 "healthy": bool(self._is_healthy),
@@ -503,7 +504,6 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
                 "fetch_count": int(self._fetch_count),
                 "error_count": int(self._error_count),
                 "cached_runs": sorted(self._cached_by_run.keys()),
-                "durable": False,
                 "external_durable_owner": "DATA_POSTGRESQL",
                 "source_mode": "data_v1",
             }

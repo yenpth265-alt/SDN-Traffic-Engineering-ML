@@ -134,6 +134,8 @@ class S0AppConfig:
     data_timeout_s: float = 0.5
     data_max_retries: int = 3
     strict_integration_profile: bool = False
+    config_version: str = "1.0"
+    config_hash: str = "sdn_config_v1_hash"
 
     def validate_integration_profile(self) -> None:
         """
@@ -233,6 +235,8 @@ class S0AppConfig:
             data_timeout_s=float(os.environ.get("SDN_DATA_TIMEOUT_S", "0.5")),
             data_max_retries=int(os.environ.get("SDN_DATA_MAX_RETRIES", "3")),
             strict_integration_profile=_env_bool("SDN_STRICT_INTEGRATION_PROFILE", False),
+            config_version=os.environ.get("SDN_CONFIG_VERSION", "1.0").strip() or "1.0",
+            config_hash=os.environ.get("SDN_CONFIG_HASH", "sdn_config_v1_hash").strip() or "sdn_config_v1_hash",
         )
 
 
@@ -308,7 +312,12 @@ class S0ControllerOrchestrator:
             self._compiler, self._driver, self._config.verifier_config
         )
         self._installer = RuleInstaller(self._compiler, self._driver, self._verifier)
-        self._state_manager = StateManager(self._topology)
+        from sdn.schemas.state_models import SDNStateConfig
+
+        self._state_manager = StateManager(
+            self._topology,
+            config=SDNStateConfig(config_version=self._config.config_version),
+        )
         self._idempotency_store = None
         if self._config.idempotency_db_path is not None:
             from sdn.adapters.sqlite_idempotency_store import SQLiteBatchIdempotencyStore
@@ -320,7 +329,9 @@ class S0ControllerOrchestrator:
             self._topology,
             self._state_manager,
             self._installer,
-            config=DecisionHandlerConfig.for_integration(),
+            config=DecisionHandlerConfig.for_integration(
+                expected_config_hash=self._config.config_hash,
+            ),
             idempotency_store=self._idempotency_store,
         )
         self._demand_provider = None
@@ -340,7 +351,7 @@ class S0ControllerOrchestrator:
             )
             from sdn.adapters.http_control_api import HTTPDemandReleaseProvider
             from sdn.adapters.sqlite_demand_ledger import SQLiteDemandReleaseLedger
-            from sdn.monitoring.snapshot_creator import SnapshotCreator
+            from sdn.monitoring.snapshot_creator import SnapshotCreator, SnapshotCreatorConfig
 
             if self._config.demand_provider_mode == "data_v1":
                 from sdn.adapters.data_demand_history_provider import (
@@ -373,6 +384,10 @@ class S0ControllerOrchestrator:
                 self._topology,
                 self._state_manager,
                 self._demand_provider,
+                config=SnapshotCreatorConfig(
+                    config_version=self._config.config_version,
+                    config_hash=self._config.config_hash,
+                ),
             )
             if hasattr(self._demand_provider, "_origin_refs_lookup"):
                 self._demand_provider._origin_refs_lookup = (
@@ -519,6 +534,8 @@ class S0ControllerOrchestrator:
                 "state_version": sv,
                 "reconcile_required": rec_req,
                 "in_flight_batch_id": in_flight,
+                "config_version": self._config.config_version,
+                "config_hash": self._config.config_hash,
             }
 
         return SDNNorthboundHTTPApp(

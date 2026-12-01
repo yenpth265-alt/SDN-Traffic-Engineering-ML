@@ -322,6 +322,7 @@ class SnapshotCreatorConfig:
     config_version: str = "1.0"
     config_hash: str = "sdn_config_v1_hash"
     strict_raise_on_forbidden_source: bool = False
+    max_retained_closed_snapshots: int = 32
     default_origin_refs: OriginRefs = OriginRefs(
         run_started_at_utc="2026-11-12T08:59:00Z",
         traffic_started_at_utc="2026-11-12T08:59:00Z",
@@ -361,6 +362,8 @@ class SnapshotCreator:
         self._link_provider = link_telemetry_provider
         self._origins_by_run: dict[str, OriginRefs] = {}
         self._closed_snapshots: dict[tuple[str, str], Snapshot] = {}
+        self._closed_snapshot_order: list[tuple[str, str]] = []
+        self._closed_snapshot_hashes: dict[tuple[str, str], str] = {}
 
     @property
     def topology(self) -> TopologyRegistry:
@@ -494,11 +497,9 @@ class SnapshotCreator:
         routing_snap = self._state_manager.get_routing_state_as_of(
             run_id, norm_as_of_utc
         )
-        causal_routing_history = self._state_manager.get_routing_history_in_window(
+        causal_routing_history = self._state_manager.get_routing_history_as_of(
             run_id,
-            window_start_utc,
-            history_cutoff_utc,
-            as_of_utc=norm_as_of_utc,
+            norm_as_of_utc,
         )
 
         eff_snapshot_id = (
@@ -870,5 +871,14 @@ class SnapshotCreator:
 
         digest = compute_snapshot_content_hash(provisional_snapshot)
         final_snapshot = replace(provisional_snapshot, content_hash=digest)
-        self._closed_snapshots[(run_id, eff_snapshot_id)] = final_snapshot
+        key = (run_id, eff_snapshot_id)
+        self._closed_snapshots[key] = final_snapshot
+        self._closed_snapshot_hashes[key] = digest
+        self._closed_snapshot_order.append(key)
+        max_ret = int(self._config.max_retained_closed_snapshots)
+        if max_ret > 0:
+            while len(self._closed_snapshots) > max_ret and self._closed_snapshot_order:
+                oldest = self._closed_snapshot_order.pop(0)
+                if oldest != key:
+                    self._closed_snapshots.pop(oldest, None)
         return final_snapshot

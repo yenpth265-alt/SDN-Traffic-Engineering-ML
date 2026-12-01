@@ -30,6 +30,7 @@ import urllib.error
 import urllib.request
 import urllib.parse
 from hashlib import sha256
+from collections import OrderedDict, deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
@@ -68,6 +69,15 @@ class DeliveryStatus(str, Enum):
     DELIVERED = "DELIVERED"
 
 
+CRITICAL_EVENT_TYPES: frozenset[str] = frozenset(
+    {"RoutingStateSnapshot", "Snapshot", "ApplyResponse"}
+)
+
+
+def _is_critical_event_type(event_type: str) -> bool:
+    return event_type in CRITICAL_EVENT_TYPES
+
+
 @dataclass(frozen=True)
 class DataPublisherConfig:
     """Configuration for `DataEventPublisher`."""
@@ -84,10 +94,23 @@ class DataPublisherConfig:
     api_key: Optional[str] = None  # Role SDN X-API-Key for data_v1 mode (never logged)
     snapshot_use_traffic_origin_bins: bool = True
     max_decision_lookup_404_retries: int = 3
+    priority_scheduling: bool = True
+    wake_on_enqueue: bool = True
+    max_consecutive_critical: int = 4
+    max_prebuilt_wire_bytes: int = 8 * 1024 * 1024  # Bounded optional wire-bytes cache (8 MiB default)
+    evict_delivered_snapshot_payloads: bool = True  # Release in-RAM Snapshot payload dicts after durable ACK
 
     def __post_init__(self) -> None:
         if self.api_mode not in ("legacy", "data_v1"):
             raise ValueError(f"Unsupported api_mode {self.api_mode!r}; expected 'legacy' or 'data_v1'.")
+        if self.max_consecutive_critical < 1:
+            raise ValueError(
+                f"max_consecutive_critical must be >= 1, got {self.max_consecutive_critical!r}."
+            )
+        if self.max_prebuilt_wire_bytes < 0:
+            raise ValueError(
+                f"max_prebuilt_wire_bytes must be >= 0, got {self.max_prebuilt_wire_bytes!r}."
+            )
 
 
 @dataclass(frozen=True)
@@ -143,6 +166,15 @@ def _utc_now_rfc3339() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
+def _is_eventlet_time_patched() -> bool:
+    try:
+        import eventlet.patcher  # type: ignore[import-not-found]
+
+        return bool(eventlet.patcher.is_monkey_patched("time"))
+    except Exception:
+        return False
+
+
 def _cooperative_sleep(seconds: float) -> None:
     if seconds <= 0.0:
         return
@@ -158,13 +190,12 @@ def _cooperative_sleep(seconds: float) -> None:
     time.sleep(seconds)
 
 
-def _default_http_sender(
+def _send_http_bytes(
     url: str,
-    payload: dict[str, Any],
+    body: bytes,
     headers: dict[str, str],
     timeout_s: float,
 ) -> tuple[int, str]:
-    body = serialize_canonical_json_bytes(payload)
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=timeout_s) as resp:
@@ -174,6 +205,16 @@ def _default_http_sender(
     except urllib.error.HTTPError as exc:
         err_body = exc.read().decode("utf-8", errors="replace")
         return int(exc.code), err_body
+
+
+def _default_http_sender(
+    url: str,
+    payload: dict[str, Any],
+    headers: dict[str, str],
+    timeout_s: float,
+) -> tuple[int, str]:
+    body = serialize_canonical_json_bytes(payload)
+    return _send_http_bytes(url, body, headers, timeout_s)
 
 
 def _spawn_background_worker(fn: Callable[[], None]) -> Any:
@@ -216,6 +257,9 @@ class DataEventPublisher:
         self._decision_lookup_fn = decision_lookup_fn
         self._lock = threading.RLock()
         self._records: dict[str, OutboxEventRecord] = {}
+        self._prebuilt_wire: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
+        self._prebuilt_wire_bytes: int = 0
+        self._evicted_delivered_snapshot_payloads: int = 0
         self._order: list[str] = []
         self._in_flight_keys: set[str] = set()
         self._pending_audits: dict[str, dict[str, Any]] = {}
@@ -226,10 +270,15 @@ class DataEventPublisher:
         self._pending_audits_file: Optional[Path] = None
         self._pending_audits_resolved_file: Optional[Path] = None
         self._stop_event = threading.Event()
+        self._wake_event = threading.Event()
         self._worker_running: bool = False
         self._worker_expected: bool = bool(self._config.auto_flush)
         self._worker_handle: Any = None
         self._flush_cycles: int = 0
+        self._consecutive_critical_delivered: int = 0
+        self._last_worker_wakeup_mono: Optional[float] = None
+        self._traces: dict[str, dict[str, Any]] = {}
+        self._trace_order: deque[str] = deque(maxlen=512)
         self._last_successful_delivery_utc: Optional[str] = None
         self._last_error: Optional[str] = None
 
@@ -273,6 +322,7 @@ class DataEventPublisher:
         """Gracefully stop the background outbox dispatcher and wait up to `timeout_s`."""
         with self._lock:
             self._stop_event.set()
+            self._wake_event.set()
             handle = self._worker_handle
         if handle is not None:
             join_fn = getattr(handle, "join", None)
@@ -298,8 +348,14 @@ class DataEventPublisher:
 
     def _run_worker_loop(self) -> None:
         interval_s = max(0.02, float(self._config.flush_interval_s))
+        use_native_event_wait = (
+            self._sleep_fn is _cooperative_sleep and not _is_eventlet_time_patched()
+        )
         try:
             while not self._stop_event.is_set():
+                self._wake_event.clear()
+                with self._lock:
+                    self._last_worker_wakeup_mono = time.monotonic()
                 try:
                     self.flush_pending()
                 except Exception as exc:
@@ -307,10 +363,19 @@ class DataEventPublisher:
                         self._last_error = f"WORKER_LOOP_ERROR: {type(exc).__name__}: {exc}"
                 with self._lock:
                     self._flush_cycles += 1
-                # Sleep in small cooperative slices so graceful shutdown is responsive
+                if self._stop_event.is_set() or self._wake_event.is_set():
+                    continue
+                if use_native_event_wait:
+                    self._wake_event.wait(timeout=interval_s)
+                    continue
+                # Cooperative slices for eventlet / custom sleep_fn so wake-on-enqueue & shutdown stay responsive
                 slept = 0.0
-                slice_s = min(0.05, interval_s)
-                while slept < interval_s and not self._stop_event.is_set():
+                slice_s = min(0.005 if self._config.wake_on_enqueue else 0.05, interval_s)
+                while (
+                    slept < interval_s
+                    and not self._stop_event.is_set()
+                    and not self._wake_event.is_set()
+                ):
                     step = min(slice_s, interval_s - slept)
                     self._sleep_fn(step)
                     slept += step
@@ -354,13 +419,30 @@ class DataEventPublisher:
                         continue
                     ack = acked_meta.get(dk)
                     status = DeliveryStatus.DELIVERED if ack else DeliveryStatus.PENDING_DELIVERY
+                    evt_type = str(raw["event_type"])
+                    raw_payload = dict(raw["payload"])
+                    if (
+                        status == DeliveryStatus.DELIVERED
+                        and evt_type == "Snapshot"
+                        and self._config.evict_delivered_snapshot_payloads
+                    ):
+                        in_ram_payload: dict[str, Any] = {
+                            "_payload_evicted": True,
+                            "snapshot_id": raw_payload.get("snapshot_id"),
+                            "run_id": str(raw["run_id"]),
+                            "state_version": raw_payload.get("state_version"),
+                            "content_hash": raw_payload.get("content_hash"),
+                        }
+                        self._evicted_delivered_snapshot_payloads += 1
+                    else:
+                        in_ram_payload = raw_payload
                     evt = OutboxEventRecord(
                         dedup_key=dk,
-                        event_type=str(raw["event_type"]),
+                        event_type=evt_type,
                         endpoint_path=str(raw["endpoint_path"]),
                         run_id=str(raw["run_id"]),
                         enqueued_at_utc=str(raw["enqueued_at_utc"]),
-                        payload=dict(raw["payload"]),
+                        payload=in_ram_payload,
                         status=status,
                         attempts=int(ack.get("attempts", 0)) if ack else 0,
                         last_error=None,
@@ -428,6 +510,121 @@ class DataEventPublisher:
             fp.flush()
             os.fsync(fp.fileno())
 
+    def _init_trace_locked(
+        self,
+        *,
+        dedup_key: str,
+        event_type: str,
+        run_id: str,
+        depends_on_dedup_key: Optional[str],
+        created_mono: float,
+        enqueue_start_mono: float,
+        enqueue_end_mono: float,
+        fsync_ms: float,
+    ) -> None:
+        pending_crit = 0
+        pending_audit = 0
+        for rec in self._records.values():
+            if rec.status == DeliveryStatus.PENDING_DELIVERY:
+                if _is_critical_event_type(rec.event_type):
+                    pending_crit += 1
+                else:
+                    pending_audit += 1
+        if dedup_key not in self._traces:
+            if len(self._trace_order) == self._trace_order.maxlen:
+                evict = self._trace_order.popleft()
+                self._traces.pop(evict, None)
+            self._trace_order.append(dedup_key)
+        self._traces[dedup_key] = {
+            "dedup_key": dedup_key,
+            "event_type": event_type,
+            "priority_class": "CRITICAL" if _is_critical_event_type(event_type) else "AUDIT",
+            "run_id": run_id,
+            "depends_on_dedup_key": depends_on_dedup_key,
+            "queue_depth_at_enqueue": pending_crit + pending_audit,
+            "critical_queue_depth_at_enqueue": pending_crit,
+            "audit_queue_depth_at_enqueue": pending_audit,
+            "created_mono": created_mono,
+            "enqueue_start_mono": enqueue_start_mono,
+            "enqueue_end_mono": enqueue_end_mono,
+            "enqueue_ms": round((enqueue_end_mono - enqueue_start_mono) * 1000.0, 3),
+            "fsync_ms": round(fsync_ms, 3),
+            "worker_wakeup_mono": None,
+            "dequeue_mono": None,
+            "queue_wait_ms": None,
+            "dependency_first_blocked_mono": None,
+            "dependency_blocked_ms": 0.0,
+            "http_start_mono": None,
+            "http_end_mono": None,
+            "http_ms": None,
+            "retry_backoff_ms": 0.0,
+            "ack_persist_ms": None,
+            "attempts": 0,
+            "final_status": DeliveryStatus.PENDING_DELIVERY.value,
+            "last_error": None,
+        }
+
+    def _append_outbox_record_jsonl(
+        self,
+        path: Optional[Path],
+        rec: OutboxEventRecord,
+        raw_payload_bytes: Optional[bytes] = None,
+    ) -> None:
+        if path is None:
+            return
+        if raw_payload_bytes is None:
+            self._append_jsonl(
+                path,
+                {
+                    "dedup_key": rec.dedup_key,
+                    "event_type": rec.event_type,
+                    "endpoint_path": rec.endpoint_path,
+                    "run_id": rec.run_id,
+                    "enqueued_at_utc": rec.enqueued_at_utc,
+                    "payload": rec.payload,
+                    "depends_on_dedup_key": rec.depends_on_dedup_key,
+                },
+            )
+            return
+        # Reuse pre-serialized canonical UTF-8 payload bytes to avoid a redundant 490 KB json.dumps
+        # while writing a 100% valid, schema-identical JSONL record with fsync().
+        meta_prefix = (
+            '{"dedup_key":' + json.dumps(rec.dedup_key)
+            + ',"depends_on_dedup_key":' + json.dumps(rec.depends_on_dedup_key)
+            + ',"endpoint_path":' + json.dumps(rec.endpoint_path)
+            + ',"enqueued_at_utc":' + json.dumps(rec.enqueued_at_utc)
+            + ',"event_type":' + json.dumps(rec.event_type)
+            + ',"payload":'
+        ).encode("utf-8")
+        meta_suffix = (
+            ',"run_id":' + json.dumps(rec.run_id) + "}\n"
+        ).encode("utf-8")
+        with open(path, "ab") as fp:
+            fp.write(meta_prefix)
+            fp.write(raw_payload_bytes)
+            fp.write(meta_suffix)
+            fp.flush()
+            os.fsync(fp.fileno())
+
+    def _put_prebuilt_wire_locked(self, dedup_key: str, raw_bytes: bytes, digest: str) -> None:
+        cap = int(self._config.max_prebuilt_wire_bytes)
+        entry_len = len(raw_bytes)
+        if cap <= 0 or entry_len > cap:
+            return
+        old = self._prebuilt_wire.pop(dedup_key, None)
+        if old is not None:
+            self._prebuilt_wire_bytes -= len(old[0])
+        while self._prebuilt_wire and (self._prebuilt_wire_bytes + entry_len > cap):
+            _, evicted = self._prebuilt_wire.popitem(last=False)
+            self._prebuilt_wire_bytes -= len(evicted[0])
+        self._prebuilt_wire[dedup_key] = (raw_bytes, digest)
+        self._prebuilt_wire_bytes += entry_len
+
+    def _pop_prebuilt_wire_locked(self, dedup_key: str) -> None:
+        old = self._prebuilt_wire.pop(dedup_key, None)
+        if old is not None:
+            self._prebuilt_wire_bytes -= len(old[0])
+
     def _enqueue(
         self,
         *,
@@ -438,7 +635,10 @@ class DataEventPublisher:
         payload: dict[str, Any],
         deliver_now: bool = False,
         depends_on_dedup_key: Optional[str] = None,
+        raw_wire_bytes: Optional[bytes] = None,
+        content_sha256: Optional[str] = None,
     ) -> PublishResult:
+        created_mono = time.monotonic()
         with self._lock:
             existing = self._records.get(dedup_key)
             if existing is not None:
@@ -450,6 +650,7 @@ class DataEventPublisher:
                     attempts=existing.attempts,
                     last_error=existing.last_error,
                 )
+            enqueue_start_mono = time.monotonic()
             rec = OutboxEventRecord(
                 dedup_key=dedup_key,
                 event_type=event_type,
@@ -460,20 +661,27 @@ class DataEventPublisher:
                 status=DeliveryStatus.PENDING_DELIVERY,
                 depends_on_dedup_key=depends_on_dedup_key,
             )
+            t_fs0 = time.monotonic()
+            # Write-ahead durability: persist to disk BEFORE updating RAM/cache so a failed
+            # enqueue never leaves orphan records or orphan _prebuilt_wire entries.
+            self._append_outbox_record_jsonl(self._outbox_file, rec, raw_wire_bytes)
+            enqueue_end_mono = time.monotonic()
             self._records[dedup_key] = rec
+            if raw_wire_bytes is not None and content_sha256 is not None:
+                self._put_prebuilt_wire_locked(dedup_key, raw_wire_bytes, content_sha256)
             self._order.append(dedup_key)
-            self._append_jsonl(
-                self._outbox_file,
-                {
-                    "dedup_key": rec.dedup_key,
-                    "event_type": rec.event_type,
-                    "endpoint_path": rec.endpoint_path,
-                    "run_id": rec.run_id,
-                    "enqueued_at_utc": rec.enqueued_at_utc,
-                    "payload": rec.payload,
-                    "depends_on_dedup_key": rec.depends_on_dedup_key,
-                },
+            self._init_trace_locked(
+                dedup_key=dedup_key,
+                event_type=event_type,
+                run_id=run_id,
+                depends_on_dedup_key=depends_on_dedup_key,
+                created_mono=created_mono,
+                enqueue_start_mono=enqueue_start_mono,
+                enqueue_end_mono=enqueue_end_mono,
+                fsync_ms=(enqueue_end_mono - t_fs0) * 1000.0,
             )
+            if self._config.wake_on_enqueue:
+                self._wake_event.set()
 
         if deliver_now or self._config.auto_flush:
             updated = self._deliver_single(dedup_key)
@@ -499,12 +707,17 @@ class DataEventPublisher:
     # ------------------------------------------------------------------
 
     def publish_snapshot(
-        self, snapshot: Snapshot, *, deliver_now: bool = False
+        self,
+        snapshot: Snapshot,
+        *,
+        deliver_now: bool = False,
+        already_validated: bool = False,
     ) -> PublishResult:
-        snapshot.validate_contract()
+        if not already_validated:
+            snapshot.validate_contract()
         if self._config.api_mode == "data_v1":
             try:
-                mapped, _raw_bytes, _digest = map_snapshot_to_data_v1(
+                mapped, raw_bytes, digest = map_snapshot_to_data_v1(
                     snapshot,
                     use_traffic_origin_bins=self._config.snapshot_use_traffic_origin_bins,
                 )
@@ -515,6 +728,8 @@ class DataEventPublisher:
                     run_id=snapshot.run_id,
                     payload=mapped,
                     deliver_now=deliver_now,
+                    raw_wire_bytes=raw_bytes,
+                    content_sha256=digest,
                 )
             except DataV1ContractBlockedError as exc:
                 return self._enqueue(
@@ -535,12 +750,19 @@ class DataEventPublisher:
         )
 
     def publish_routing_state(
-        self, routing_state: RoutingStateSnapshot, *, deliver_now: bool = False
+        self,
+        routing_state: RoutingStateSnapshot,
+        *,
+        deliver_now: bool = False,
+        published_at_utc: Optional[str] = None,
+        depends_on_dedup_key: Optional[str] = None,
     ) -> PublishResult:
         if hasattr(routing_state, "validate_contract"):
             routing_state.validate_contract()  # type: ignore[attr-defined]
         if self._config.api_mode == "data_v1":
-            mapped = map_routing_state_to_data_v1(routing_state)
+            mapped = map_routing_state_to_data_v1(
+                routing_state, published_at_utc=published_at_utc
+            )
             return self._enqueue(
                 dedup_key=f"routing_state:{routing_state.run_id}:v{routing_state.state_version}",
                 event_type="RoutingStateSnapshot",
@@ -548,6 +770,7 @@ class DataEventPublisher:
                 run_id=routing_state.run_id,
                 payload=mapped,
                 deliver_now=deliver_now,
+                depends_on_dedup_key=depends_on_dedup_key,
             )
         return self._enqueue(
             dedup_key=f"routing_state:{routing_state.run_id}:v{routing_state.state_version}",
@@ -556,6 +779,7 @@ class DataEventPublisher:
             run_id=routing_state.run_id,
             payload=routing_state.to_dict(),
             deliver_now=deliver_now,
+            depends_on_dedup_key=depends_on_dedup_key,
         )
 
     def publish_routing_history(
@@ -952,6 +1176,14 @@ class DataEventPublisher:
             if rec.depends_on_dedup_key is not None:
                 dep = self._records.get(rec.depends_on_dedup_key)
                 if dep is None or dep.status != DeliveryStatus.DELIVERED:
+                    now_m = time.monotonic()
+                    tr = self._traces.get(dedup_key)
+                    if tr is not None:
+                        if tr["dependency_first_blocked_mono"] is None:
+                            tr["dependency_first_blocked_mono"] = now_m
+                        tr["dependency_blocked_ms"] = round(
+                            (now_m - tr["dependency_first_blocked_mono"]) * 1000.0, 3
+                        )
                     dep_detail = (
                         f"WAITING_FOR_DEPENDENCY:{rec.depends_on_dedup_key} ({dep.last_error})"
                         if dep is not None and dep.last_error
@@ -991,15 +1223,35 @@ class DataEventPublisher:
                 self._last_error = "DATA_ENDPOINT_NOT_CONFIGURED"
                 return updated
             self._in_flight_keys.add(dedup_key)
+            dequeue_mono = time.monotonic()
+            tr = self._traces.get(dedup_key)
+            if tr is not None:
+                if tr["dequeue_mono"] is None:
+                    tr["dequeue_mono"] = dequeue_mono
+                    tr["worker_wakeup_mono"] = self._last_worker_wakeup_mono
+                    tr["queue_wait_ms"] = round(
+                        max(0.0, (dequeue_mono - tr["enqueue_end_mono"]) * 1000.0), 3
+                    )
+                if tr["dependency_first_blocked_mono"] is not None:
+                    tr["dependency_blocked_ms"] = round(
+                        max(0.0, (dequeue_mono - tr["dependency_first_blocked_mono"]) * 1000.0), 3
+                    )
 
         url = base_url.rstrip("/") + rec.endpoint_path
         is_v1 = self._config.api_mode == "data_v1"
+        with self._lock:
+            prebuilt = self._prebuilt_wire.get(dedup_key)
+        prebuilt_bytes: Optional[bytes] = prebuilt[0] if prebuilt is not None else None
+        prebuilt_sha: Optional[str] = prebuilt[1] if prebuilt is not None else None
         if is_v1:
-            content_sha = (
-                compute_bytes_sha256(serialize_canonical_json_bytes(rec.payload))
-                if rec.endpoint_path == DATA_V1_ENDPOINT_SNAPSHOTS
-                else None
-            )
+            if rec.endpoint_path == DATA_V1_ENDPOINT_SNAPSHOTS:
+                if prebuilt_sha is not None:
+                    content_sha = prebuilt_sha
+                else:
+                    prebuilt_bytes = serialize_canonical_json_bytes(rec.payload)
+                    content_sha = compute_bytes_sha256(prebuilt_bytes)
+            else:
+                content_sha = None
             headers = build_data_v1_headers(
                 api_key=self._config.api_key or self._config.auth_token,
                 dedup_key=rec.dedup_key,
@@ -1018,13 +1270,22 @@ class DataEventPublisher:
         attempts = rec.attempts
         last_err: Optional[str] = None
         max_tries = max(1, int(self._config.max_retries))
+        retry_backoff_ms = 0.0
+        use_prebuilt_http = prebuilt_bytes is not None and self._sender_fn is _default_http_sender
         try:
             for try_idx in range(max_tries):
                 attempts += 1
+                http_t0 = time.monotonic()
                 try:
-                    status_code, body_text = self._sender_fn(
-                        url, rec.payload, headers, self._config.timeout_s
-                    )
+                    if use_prebuilt_http and prebuilt_bytes is not None:
+                        status_code, body_text = _send_http_bytes(
+                            url, prebuilt_bytes, headers, self._config.timeout_s
+                        )
+                    else:
+                        status_code, body_text = self._sender_fn(
+                            url, rec.payload, headers, self._config.timeout_s
+                        )
+                    http_t1 = time.monotonic()
                     ack_ok = (
                         is_valid_data_v1_ack(status_code, body_text)
                         if is_v1
@@ -1032,13 +1293,28 @@ class DataEventPublisher:
                     )
                     if ack_ok:
                         acked_at = _utc_now_rfc3339()
+                        evict_snap_payload = (
+                            rec.event_type == "Snapshot"
+                            and self._config.evict_delivered_snapshot_payloads
+                        )
+                        retained_payload: Mapping[str, Any] = (
+                            {
+                                "_payload_evicted": True,
+                                "snapshot_id": rec.payload.get("snapshot_id"),
+                                "run_id": rec.run_id,
+                                "state_version": rec.payload.get("state_version"),
+                                "content_hash": rec.payload.get("content_hash"),
+                            }
+                            if evict_snap_payload
+                            else rec.payload
+                        )
                         delivered = OutboxEventRecord(
                             dedup_key=rec.dedup_key,
                             event_type=rec.event_type,
                             endpoint_path=rec.endpoint_path,
                             run_id=rec.run_id,
                             enqueued_at_utc=rec.enqueued_at_utc,
-                            payload=rec.payload,
+                            payload=retained_payload,
                             status=DeliveryStatus.DELIVERED,
                             attempts=attempts,
                             last_error=None,
@@ -1047,9 +1323,9 @@ class DataEventPublisher:
                             depends_on_dedup_key=rec.depends_on_dedup_key,
                         )
                         with self._lock:
-                            self._records[dedup_key] = delivered
-                            self._last_successful_delivery_utc = acked_at
-                            self._last_error = None
+                            ack_t0 = time.monotonic()
+                            # Write-ahead durable ACK: persist outbox_acked.jsonl BEFORE
+                            # marking DELIVERED or evicting _prebuilt_wire / Snapshot RAM payload.
                             self._append_jsonl(
                                 self._acked_file,
                                 {
@@ -1059,6 +1335,23 @@ class DataEventPublisher:
                                     "attempts": attempts,
                                 },
                             )
+                            ack_persist_ms = (time.monotonic() - ack_t0) * 1000.0
+                            self._records[dedup_key] = delivered
+                            if evict_snap_payload:
+                                self._evicted_delivered_snapshot_payloads += 1
+                            self._pop_prebuilt_wire_locked(dedup_key)
+                            self._last_successful_delivery_utc = acked_at
+                            self._last_error = None
+                            tr = self._traces.get(dedup_key)
+                            if tr is not None:
+                                tr["http_start_mono"] = http_t0
+                                tr["http_end_mono"] = http_t1
+                                tr["http_ms"] = round((http_t1 - http_t0) * 1000.0, 3)
+                                tr["ack_persist_ms"] = round(ack_persist_ms, 3)
+                                tr["retry_backoff_ms"] = round(retry_backoff_ms, 3)
+                                tr["attempts"] = attempts
+                                tr["final_status"] = DeliveryStatus.DELIVERED.value
+                                tr["last_error"] = None
                         return delivered
                     if 200 <= status_code < 300:
                         last_err = f"INVALID_ACK_BODY_HTTP_{status_code}: {body_text[:160]}"
@@ -1068,10 +1361,13 @@ class DataEventPublisher:
                     if status_code in (401, 403, 409, 422):
                         break
                 except Exception as exc:
+                    http_t1 = time.monotonic()
                     last_err = f"{type(exc).__name__}: {exc}"
 
                 if try_idx + 1 < max_tries and not self._stop_event.is_set():
+                    bo_t0 = time.monotonic()
                     self._sleep_fn(self._config.backoff_base_s * (2**try_idx))
+                    retry_backoff_ms += (time.monotonic() - bo_t0) * 1000.0
 
             still_pending = OutboxEventRecord(
                 dedup_key=rec.dedup_key,
@@ -1088,45 +1384,129 @@ class DataEventPublisher:
             with self._lock:
                 self._records[dedup_key] = still_pending
                 self._last_error = last_err
+                tr = self._traces.get(dedup_key)
+                if tr is not None:
+                    tr["http_start_mono"] = http_t0
+                    tr["http_end_mono"] = http_t1
+                    tr["http_ms"] = round((http_t1 - http_t0) * 1000.0, 3)
+                    tr["retry_backoff_ms"] = round(retry_backoff_ms, 3)
+                    tr["attempts"] = attempts
+                    tr["final_status"] = DeliveryStatus.PENDING_DELIVERY.value
+                    tr["last_error"] = (last_err or "")[:160] or None
             return still_pending
         finally:
             with self._lock:
                 self._in_flight_keys.discard(dedup_key)
 
+    def _select_next_deliverable_key_locked(
+        self, attempted_failed: set[str]
+    ) -> Optional[tuple[str, bool]]:
+        """
+        Select the next deliverable pending outbox key under `self._lock`:
+        - Enforces causal `depends_on_dedup_key` (blocked events are never selected early).
+        - When `priority_scheduling=True`, prioritizes `CRITICAL_EVENT_TYPES`
+          (`RoutingStateSnapshot`, `Snapshot`, `ApplyResponse`) ahead of `AUDIT` events
+          (`RoutingHistory`, `VerificationEvidence`) while preserving FIFO order within
+          each class and enforcing bounded anti-starvation fairness (`max_consecutive_critical`).
+        Returns `(dedup_key, is_critical)` or `None` if no deliverable event remains in this pass.
+        """
+        now_m = time.monotonic()
+        eligible_critical: list[str] = []
+        eligible_audit: list[str] = []
+        eligible_fifo: list[str] = []
+
+        for key in self._order:
+            if key in attempted_failed or key in self._in_flight_keys:
+                continue
+            rec = self._records[key]
+            if rec.status != DeliveryStatus.PENDING_DELIVERY:
+                continue
+            if rec.depends_on_dedup_key is not None:
+                dep = self._records.get(rec.depends_on_dedup_key)
+                if dep is None or dep.status != DeliveryStatus.DELIVERED:
+                    tr = self._traces.get(key)
+                    if tr is not None:
+                        if tr["dependency_first_blocked_mono"] is None:
+                            tr["dependency_first_blocked_mono"] = now_m
+                        tr["dependency_blocked_ms"] = round(
+                            (now_m - tr["dependency_first_blocked_mono"]) * 1000.0, 3
+                        )
+                    continue
+            if not self._config.priority_scheduling:
+                eligible_fifo.append(key)
+                break
+            if _is_critical_event_type(rec.event_type):
+                eligible_critical.append(key)
+            else:
+                eligible_audit.append(key)
+
+        if not self._config.priority_scheduling:
+            if not eligible_fifo:
+                return None
+            chosen = eligible_fifo[0]
+            return chosen, _is_critical_event_type(self._records[chosen].event_type)
+
+        if eligible_critical and eligible_audit:
+            if self._consecutive_critical_delivered >= self._config.max_consecutive_critical:
+                return eligible_audit[0], False
+            return eligible_critical[0], True
+        if eligible_critical:
+            return eligible_critical[0], True
+        if eligible_audit:
+            return eligible_audit[0], False
+        return None
+
     def flush_pending(self) -> dict[str, int]:
         """
         Resolve any pending durable 48-flow audits and attempt bounded delivery for all
         `PENDING_DELIVERY` outbox records, respecting causal `depends_on_dedup_key` ordering
-        (`RoutingState` ACK strictly before `ApplyResult`).
+        (`RoutingState` ACK strictly before `ApplyResult`, `v1` ACK strictly before `v2`)
+        and dependency-aware critical-event priority with bounded audit fairness.
         """
         if self._config.api_mode == "data_v1":
             self._resolve_all_pending_audits()
 
         total_delivered = 0
-        with self._lock:
-            max_passes = max(1, len(self._order) + 1)
-
-        for _ in range(max_passes):
+        attempted_failed: set[str] = set()
+        # Dynamically re-select after every single delivery so newly enqueued critical events
+        # preempt remaining M8 audit backlog immediately after at most 1 in-flight HTTP call.
+        max_steps = max(1, len(self._order) * 4 + 64)
+        steps = 0
+        while steps < max_steps and not self._stop_event.is_set():
+            steps += 1
             with self._lock:
-                pending_keys = [
-                    k for k in self._order if self._records[k].status == DeliveryStatus.PENDING_DELIVERY
-                ]
-            if not pending_keys:
+                picked = self._select_next_deliverable_key_locked(attempted_failed)
+            if picked is None:
                 break
-            delivered_this_pass = 0
-            for key in pending_keys:
-                res = self._deliver_single(key)
-                if res.status == DeliveryStatus.DELIVERED:
-                    delivered_this_pass += 1
-                    total_delivered += 1
-            if delivered_this_pass == 0:
-                break
+            key, is_critical = picked
+            res = self._deliver_single(key)
+            if res.status == DeliveryStatus.DELIVERED:
+                total_delivered += 1
+                with self._lock:
+                    if is_critical:
+                        self._consecutive_critical_delivered += 1
+                    else:
+                        self._consecutive_critical_delivered = 0
+            else:
+                attempted_failed.add(key)
 
         with self._lock:
             still_pending = sum(
                 1 for k in self._order if self._records[k].status == DeliveryStatus.PENDING_DELIVERY
             ) + len(self._pending_audits)
         return {"delivered": total_delivered, "pending": still_pending}
+
+    def get_delivery_trace(self, dedup_key: str) -> Optional[dict[str, Any]]:
+        """Return a copy of non-secret monotonic delivery telemetry for `dedup_key`."""
+        with self._lock:
+            tr = self._traces.get(dedup_key)
+            return dict(tr) if tr is not None else None
+
+    def get_recent_delivery_traces(self, limit: int = 64) -> list[dict[str, Any]]:
+        """Return up to `limit` most recent non-secret delivery telemetry records."""
+        with self._lock:
+            keys = list(self._trace_order)[-max(1, int(limit)):]
+            return [dict(self._traces[k]) for k in keys if k in self._traces]
 
     def get_event(self, dedup_key: str) -> Optional[OutboxEventRecord]:
         with self._lock:
@@ -1147,6 +1527,99 @@ class DataEventPublisher:
                 for k in self._order
                 if self._records[k].status == DeliveryStatus.DELIVERED
             )
+
+    def get_latest_persisted_routing_state(self, run_id: str) -> Optional[dict[str, Any]]:
+        """
+        Inspect durable outbox records loaded from `outbox_events.jsonl` / `outbox_acked.jsonl`
+        and return metadata for the highest `state_version` `RoutingStateSnapshot` published
+        for `run_id` (plus the latest persisted `RoutingHistory` intervals for post-restart
+        Snapshot `routing_history` consistency with Data), or `None` if this is a fresh run.
+        """
+        best: Optional[dict[str, Any]] = None
+        best_sv = 0
+        best_hist_sv = 0
+        best_hist_intervals: list[dict[str, Any]] = []
+        routing_batches: list[tuple[int, dict[str, Any], str]] = []
+        with self._lock:
+            for rec in self._records.values():
+                if rec.run_id != run_id:
+                    continue
+                if rec.event_type == "RoutingStateSnapshot":
+                    raw_sv = rec.payload.get("state_version")
+                    if isinstance(raw_sv, bool) or not isinstance(raw_sv, int) or raw_sv < 1:
+                        continue
+                    pub_ts = str(rec.payload.get("published_at_utc") or rec.enqueued_at_utc)
+                    routing_batches.append((raw_sv, rec.payload, pub_ts))
+                    if raw_sv >= best_sv:
+                        best_sv = raw_sv
+                        best = {
+                            "run_id": run_id,
+                            "state_version": raw_sv,
+                            "dedup_key": rec.dedup_key,
+                            "acked": (rec.status == DeliveryStatus.DELIVERED),
+                            "status": rec.status.value,
+                            "published_at_utc": pub_ts,
+                        }
+                elif rec.event_type == "RoutingHistory":
+                    detail = rec.payload.get("detail") if isinstance(rec.payload.get("detail"), dict) else rec.payload
+                    h_sv = detail.get("state_version") if isinstance(detail, dict) else None
+                    ivs = detail.get("intervals") if isinstance(detail, dict) else None
+                    if isinstance(h_sv, int) and not isinstance(h_sv, bool) and isinstance(ivs, list):
+                        if h_sv >= best_hist_sv:
+                            best_hist_sv = h_sv
+                            best_hist_intervals = list(ivs)
+        if best is not None:
+            if not best_hist_intervals or best_hist_sv < best_sv:
+                # Reconstruct exact routing_history intervals from persisted RoutingStateSnapshot
+                # sequence (identical to Data online_store.py:197-212) so post-restart snapshots
+                # always match Data public.routing_history even when RoutingHistory audit lags.
+                routing_batches.sort(key=lambda item: item[0])
+                reconstructed_by_flow: dict[str, list[dict[str, Any]]] = {}
+                prev_by_flow: dict[str, tuple[Optional[str], Optional[str]]] = {}
+                for sv, payload, pub_ts in routing_batches:
+                    rows = (
+                        payload.get("rows")
+                        if isinstance(payload.get("rows"), list)
+                        else payload.get("routing_state")
+                    )
+                    if not isinstance(rows, list):
+                        continue
+                    for row in rows:
+                        if not isinstance(row, dict):
+                            continue
+                        fid = row.get("flow_group_id")
+                        if not isinstance(fid, str):
+                            continue
+                        pid = row.get("path_id")
+                        confirmed = row.get("confirmed_at_utc") if "confirmed_at_utc" in row else row.get("confirmed_at")
+                        prev_pair = prev_by_flow.get(fid)
+                        if prev_pair == (pid, confirmed):
+                            continue
+                        boundary = confirmed or pub_ts
+                        flow_ivs = reconstructed_by_flow.setdefault(fid, [])
+                        if flow_ivs and flow_ivs[-1]["valid_to"] is None:
+                            flow_ivs[-1]["valid_to"] = boundary
+                        if pid is not None:
+                            flow_ivs.append(
+                                {
+                                    "run_id": run_id,
+                                    "flow_group_id": fid,
+                                    "path_id": pid,
+                                    "valid_from": boundary,
+                                    "valid_to": None,
+                                    "status": "INITIAL" if sv <= 1 else "RECONCILED",
+                                    "batch_id": None,
+                                    "evidence_mode": "LIVE_OVS",
+                                }
+                            )
+                        prev_by_flow[fid] = (pid, confirmed)
+                best_hist_intervals = [
+                    iv
+                    for fid in sorted(reconstructed_by_flow.keys())
+                    for iv in reconstructed_by_flow[fid]
+                ]
+            best["routing_history_intervals"] = best_hist_intervals
+        return best
 
     def sync_gate_status(
         self,

@@ -157,6 +157,7 @@ class _RunStateContainer:
     in_flight_payload_hash: Optional[str] = None
     flows: dict[str, _MutableFlowRecord] = field(default_factory=dict)
     history: dict[str, list[RoutingHistoryInterval]] = field(default_factory=dict)
+    pending_restart_history: dict[str, list[RoutingHistoryInterval]] = field(default_factory=dict)
     uncertainty_gaps: dict[str, list[UncertaintyGapRecord]] = field(default_factory=dict)
     events: list[StateTransitionEvent] = field(default_factory=list)
     finalized_batches: dict[str, _FinalizedBatchRecord] = field(default_factory=dict)
@@ -637,6 +638,83 @@ class StateManager:
         self.assert_run_invariants(run_id)
         return self.get_routing_state(run_id)
 
+    def hydrate_existing_run_for_restart(
+        self,
+        run_id: str,
+        *,
+        state_version: int,
+        restarted_at_utc: str,
+        config_version: Optional[str] = None,
+        prior_routing_history: Optional[Sequence[RoutingHistoryInterval]] = None,
+    ) -> RoutingStateSnapshot:
+        """
+        Hydrate an existing run after a full OS-Ken/controller process restart (`REQ-13`, `REQ-16`)
+        from durable local outbox state without resetting `state_version` to 1 or fabricating
+        VERIFIED routes.
+        """
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise StateValidationError("run_id must be a non-empty string.")
+        if run_id in self._runs:
+            raise StateValidationError(f"Run '{run_id}' is already initialized.")
+        if isinstance(state_version, bool) or not isinstance(state_version, int) or state_version < 1:
+            raise StateValidationError(
+                f"Hydrated state_version must be an integer >= 1, got {state_version!r}."
+            )
+
+        norm_ts = format_utc_timestamp(restarted_at_utc)
+        cfg_ver = (config_version or self._config.config_version).strip()
+        all_flows = self._topology.get_all_flow_groups()
+
+        run_state = _RunStateContainer(
+            run_id=run_id,
+            bootstrapped_at_utc=norm_ts,
+            last_transition_at_utc=norm_ts,
+            config_version=cfg_ver,
+            state_version=int(state_version),
+            reconcile_required=True,
+            reconcile_reason="CONTROLLER_PROCESS_RESTART",
+            in_flight_batch_id=None,
+        )
+        for fg in all_flows:
+            fid = fg.flow_group_id
+            run_state.history[fid] = []
+            run_state.uncertainty_gaps[fid] = [
+                UncertaintyGapRecord(
+                    run_id=run_id,
+                    flow_group_id=fid,
+                    lost_confirmation_at_utc=norm_ts,
+                    reason="CONTROLLER_PROCESS_RESTART",
+                    last_known_path_id=None,
+                    batch_id=None,
+                    resolved_at_utc=None,
+                    resolved_path_id=None,
+                )
+            ]
+            run_state.flows[fid] = _MutableFlowRecord(
+                flow_group_id=fid,
+                path_id=None,
+                confirmed_at=None,
+                last_successful_change_at=None,
+                last_optimization_change_at=None,
+                verification_status=VerificationStatus.UNKNOWN,
+                evidence_mode=None,
+            )
+
+        if prior_routing_history:
+            for iv in prior_routing_history:
+                if iv.run_id == run_id and iv.flow_group_id in run_state.history:
+                    run_state.pending_restart_history.setdefault(iv.flow_group_id, []).append(iv)
+
+        self._runs[run_id] = run_state
+        self._append_event(
+            run_state,
+            event_at_utc=norm_ts,
+            event_type="CONTROLLER_RESTART_HYDRATED",
+            detail={"hydrated_state_version": int(state_version)},
+        )
+        self.assert_run_invariants(run_id)
+        return self.get_routing_state(run_id)
+
     def verify_bootstrap(
         self,
         run_id: str,
@@ -990,6 +1068,35 @@ class StateManager:
             routing_state=tuple(entries),
             evidence_mode=summary_mode,
         )
+
+    def get_routing_history_as_of(
+        self,
+        run_id: str,
+        as_of_utc: str,
+    ) -> tuple[RoutingHistoryInterval, ...]:
+        """
+        Return all verified `RoutingHistoryInterval` entries for `run_id` with
+        `valid_from <= as_of_utc`, causally clipped at `as_of_utc` so future route
+        closures (`valid_to > as_of_utc`) never leak into a historical snapshot
+        (`IF05`, `AC-S10`, matching Data `online_store.py:352-374`).
+        """
+        run_state = self._get_run(run_id)
+        as_of_dt = parse_utc_timestamp(as_of_utc)
+
+        clipped: list[RoutingHistoryInterval] = []
+        for fg in self._topology.get_all_flow_groups():
+            fid = fg.flow_group_id
+            for iv in run_state.history[fid]:
+                from_dt = parse_utc_timestamp(iv.valid_from)
+                if from_dt > as_of_dt:
+                    continue
+                if iv.valid_to is not None:
+                    to_dt = parse_utc_timestamp(iv.valid_to)
+                    causal_valid_to = None if to_dt > as_of_dt else iv.valid_to
+                else:
+                    causal_valid_to = None
+                clipped.append(replace(iv, valid_to=causal_valid_to))
+        return tuple(clipped)
 
     def get_routing_history_in_window(
         self,
@@ -1822,6 +1929,9 @@ class StateManager:
                 last_known_before_gap = staged.uncertainty_gaps[fid][-1].last_known_path_id
 
             if was_unverified_or_unknown or rec.path_id != new_path:
+                if staged.pending_restart_history.get(fid):
+                    staged.history[fid].extend(staged.pending_restart_history[fid])
+                    staged.pending_restart_history[fid] = []
                 self._close_open_history_interval(staged, fid, ev_ts)
                 if was_unverified_or_unknown:
                     self._resolve_open_uncertainty_gap(

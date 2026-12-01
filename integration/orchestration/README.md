@@ -34,7 +34,7 @@ Runner cần các biến môi trường `SDN_RUNNER_KEY`, `SDN_READER_KEY`, `SDN
 
 ## Launcher và Runner
 
-Launcher chịu trách nhiệm khởi động Data, controller, Mininet, 8 receiver, 8 sender và collector; cấp `run_started_at_utc` và `traffic_started_at_utc` thực vào bản manifest riêng. File mẫu `configs/experiments/runner_manifest.json` không phải một lần chạy mới. Runner đăng ký run trước traffic; endpoint Data `GET /v1/runs/{run_id}/topology` phải đọc được catalog đã nạp. Controller readiness phải xác nhận 6 switch, 48 flow VERIFIED và Data sync gate.
+Launcher chịu trách nhiệm khởi động Data, controller, Mininet, 8 receiver, 8 sender và collector; cấp `run_started_at_utc` và `traffic_started_at_utc` thực vào bản manifest riêng. File mẫu `configs/experiments/runner_manifest.json` không phải một lần chạy mới. Launcher đăng ký run trước traffic; Runner xác nhận replay idempotent; endpoint Data `GET /v1/runs/{run_id}/topology` phải đọc được catalog đã nạp. Controller readiness phải xác nhận 6 switch, 48 flow VERIFIED và Data sync gate.
 
 Sửa địa chỉ và đường dẫn log theo môi trường trong `configs/experiments/runtime.yaml`, rồi kiểm tra mapping trước:
 
@@ -72,7 +72,11 @@ Baseline nguồn `4aca4e3`, hồ sơ QA đã merge vào main `69bf483`. Không c
 | `integration/orchestration/context.py` | Adapter RunCreate/READY, oracle M4 |
 | `integration/orchestration/runner.py` | Điều phối vòng kín trên process đã launch, readiness và audit |
 | `integration/orchestration/run_manifest.py` | Tạo plan, validate seed/schedule/hash, bind origin UTC và kiểm cặp H1/H5 |
-| `integration/orchestration/network_delivery.py` | Gate mode, release URL/telemetry URL, role key môi trường, options process; không launch |
+| `integration/orchestration/network_delivery.py` | Gate mode, release URL/telemetry URL, role key môi trường; Launcher sử dụng options thực tế |
+| `integration/orchestration/launcher.py` | Native launcher: quản lý readiness, process, run lifecycle, shutdown, ACK/read-back |
+| `integration/orchestration/mininet_worker.py` | Native topology từ bundle, 8 receiver + 8 sender theo barrier UTC |
+| `integration/orchestration/launch_checks.py` | Kiểm tra run/topology, SDN/routing và READY |
+| `integration/orchestration/readback.py` | PostgreSQL read-only, replay cùng payload và đối chiếu DecisionBatch/ApplyResult |
 | `integration/orchestration/preflight.py` | Audit môi trường, dependencies, catalog, model bytes, profile, role env; optional read-only API readiness |
 | `integration/tests/test_runner_preparation.py` | Unit contract offline, không mock bằng chứng live |
 | `integration/orchestration/reports/2026_11_30/` | Rà soát baseline, pin review, preflight, test log, manifest synthetic |
@@ -119,11 +123,99 @@ python -m integration.orchestration.preflight --manifest "$RUN_DIR/manifest.plan
 
 Tùy chọn `--check-api` chỉ dùng khi đã có phép kiểm tra API đích và mode integration. Prelaunch kiểm Data `/health/ready` (migrations 001–004). Postregistration dùng manifest.json và GET run/topology theo role + SDN /health đúng run/config_version/topology_version/hash, 6 switches/48 VERIFIED, durable, không reconcile/in-flight, sync eligible. Role env yêu cầu DATA_API_KEY, SDN_RUNNER_KEY, SDN_READER_KEY, SDN_ML_KEY, SDN_OPTIMIZATION_KEY, SDN_NORTHBOUND_TOKEN; launcher SDN dùng SDN_DATA_API_KEY/SDN_CONFIG_HASH và strict profile riêng. Không đưa key lên dòng lệnh hoặc report.
 
-CLI preflight **exit 2** vì gate hiện tại chưa authorise launch, kể cả config checks PASS; kiểm file report để biết từng expected/actual/status. `--stage audit` không cần plan, không gửi HTTP. Không suy diễn Data health/read topology thành ACK producer delivery. SDN baseline health không truyền config_hash, cần chứng minh qua launch env và snapshot. Offline không có delivery URLs/key; dry-run không launch. `prepare_network_delivery` phải được gọi trước mọi tiến trình native producer; caller dùng options/env trả về, không log env. Runner hiện điều phối process đã được launch; **native launcher chưa có, không chạy --execute** trước khi QA mở gate và launcher/data delivery được xác minh.
+CLI preflight **exit 2** vì gate hiện tại chưa authorise launch, kể cả config checks PASS; kiểm file report để biết từng expected/actual/status. `--stage audit` không cần plan, không gửi HTTP. Không suy diễn Data health/read topology thành ACK producer delivery. SDN baseline health không truyền config_hash, cần chứng minh qua launch env và snapshot. Offline không có delivery URLs/key; dry-run không launch. `prepare_network_delivery` phải được gọi trước mọi tiến trình native producer; caller dùng options/env trả về, không log env. Runner điều phối vòng kín; native Launcher đã có mã thực thi riêng (xem phần cuối). **Không chạy --execute** trước khi QA mở gate và môi trường được xác minh.
 
-Khi có native launcher và QA cho phép, launcher bind origin bằng:
+CLI bind thủ công chỉ dành cho kiểm tra adapter với process đã được chuẩn bị riêng; native Launcher tự bind origin khi có phê duyệt:
 ```bash
 python -m integration.orchestration.run_manifest bind-origins "$RUN_DIR/manifest.plan.json" \
   --run-started-at-utc "$ACTUAL_RUN_START_UTC" --traffic-started-at-utc "$ACTUAL_TRAFFIC_ORIGIN_UTC"
 ```
 Sử dụng profile `$RUN_DIR/runtime.yaml` với manifest đã bind; không ghi đè và không dùng profile mẫu H1 cho H5. Sau đó điều kiện postregistration phải được kiểm trước mở control ticks. Bước native launch, ACK+SQL, calibration, timing/recovery và TC-I06 nằm ngoài kết quả offline 30/11.
+
+
+## Native Launcher — 01/12/2026
+
+**Phạm vi:** checkout candidate mới, không sửa hợp đồng IF-01–IF-15, không cập nhật hồ sơ QA frozen.
+Mã Launcher không thay thế formal owner sign-off hoặc G2/G3/G4. Không coi unit test, ACK replay, hoặc run status `ok` là PASS_SYSTEM.
+
+### Luồng thực hiện
+
+1. Kiểm plan/hash/seed/profile L30/H1 (mặc định) hoặc L30/H5 M3 experimental, bytes model,
+   lock dependencies, source checkout và approval đúng run ID/config hash.
+2. Kiểm Network delivery **trước mọi** tiến trình; cấu hình endpoint cùng Data origin; key từ env.
+   Kiểm PostgreSQL read-only migrations 001–004, topology và schedule đã import. Không reset DB.
+3. Bind UTC start/traffic/measurement; Data API khởi động và chờ /health/ready.
+   POST /v1/runs -> inserted=1; GET run/topology; POST lại đúng payload -> inserted=0.
+4. SDN Controller strict data_v1 + durable per-run outbox/idempotency, Mininet từ topology bundle;
+   probe GET topology bằng NETWORK key tại từng namespace h1–h8.
+   Kiểm 6 switch, 48 route VERIFIED và initial paths, sync gate, cùng state version trong SQL.
+5. Khởi động đủ 8 receiver (packet log), 8 sender và telemetry collector;
+   barrier trước traffic origin; không đưa key qua argv hoặc manifest.
+6. Runner closed-loop: history chỉ sau L30; Forecast READY đúng 48×H/coverage;
+   DecisionBatch có ACK hợp lệ trước apply; snapshot config/topology hash kiểm thực tế.
+7. Hết measurement/drain, đợi producer kết thúc; chạy correlator, kiểm outbox/pending apply.
+   Read-back demand/telemetry/traffic bằng PostgreSQL và replay một payload thật mỗi loại -> inserted=0,
+   đọc lại toàn bộ không thay đổi. Với DecisionBatch: đối chiếu ACK journal, READY snapshot,
+   48 dòng kết quả, actual path và published state version; batch đổi tuyến đối chiếu thêm SDN
+   GET /apply-status. No-op phải giữ version và KEPT. Nếu không có batch, ghi NOT_OBSERVED.
+8. PATCH status, GET status, PATCH cùng status -> updated=0; shutdown chỉ process và bridge
+   do Launcher tạo, giữ raw, audit, outboxes, model identity và journal để phục hồi.
+
+### Môi trường và giới hạn
+
+- Dedicated Ubuntu/Mininet/OVS lab, Python 3.11 cho Runner; Data và SDN venv riêng theo README.
+  Network dùng system Python có Mininet và PyYAML. Cần quyền root trong VM chuyên biệt.
+- Chỉ hỗ trợ native integration một máy; route quản trị Data là một bridge Linux **ngoài OVS fabric**
+  với veth riêng cho 8 host, không thêm default route, không đo vào 32 directed link.
+  Data URL phải là địa chỉ RFC1918 đầu tiên của /28 chưa được sử dụng, ví dụ
+  `http://172.31.240.1:8000`; không dùng 127.0.0.1 cho sender trong namespace.
+  SDN northbound bắt buộc loopback `http://127.0.0.1:18080`; OpenFlow port 6633.
+  Kiểm bridge/trùng route trước launch; không dùng `mn -c` hoặc giết process ngoài run.
+- Đã import topology/schedule và chạy migrations 001–004 trên PostgreSQL thử nghiệm riêng trước launch.
+  Đặt `SDN_DATABASE_URL` cho Data, `SDN_QA_READBACK_DATABASE_URL` cho tài khoản SELECT-only trên cùng DB.
+  Các role key: DATA_API_KEY, SDN_RUNNER_KEY, SDN_READER_KEY, SDN_ML_KEY,
+  SDN_OPTIMIZATION_KEY, SDN_SDN_KEY, SDN_NORTHBOUND_TOKEN. Không lưu secret vào file.
+  Launcher map DATA_API_KEY -> SDN_NETWORK_KEY của Data và SDN_SDN_KEY -> SDN_DATA_API_KEY của SDN.
+- Kiểm tra log thực tế để đánh giá timing, calibration, delivery coverage và G2–G4.
+  Producer HTTP ACK gốc vẫn theo implementation hiện hành; replay strict ACK 0 và SQL exact-match
+  là bằng chứng độc lập về lưu trữ/idempotency, không giả lập ACK hoặc che lỗi.
+  Thiếu journal, sai body, read-back thiếu, pending delivery/apply, readiness sai hoặc startup trễ
+  đều không được công nhận thành công. Recovery không tự reset run đã tồn tại.
+- Không native launch với offline/dry-run. CLI mặc định chỉ kiểm plan/config, không HTTP hoặc process.
+  H5 không tự nâng thành mặc định, không tự mở TC-I06.
+
+Chuẩn bị plan (chỉ sau khi đã commit code checkout, chọn schedule thật đã nạp DB, chọn subnet lab chưa dùng):
+
+```bash
+DATA_BASE_URL=http://172.31.240.1:8000
+SDN_BASE_URL=http://127.0.0.1:18080
+python -m integration.orchestration.run_manifest plan \
+  --profile H1 --method-id M3 --execution-mode integration --data-mode live \
+  --schedule-file "$SCHEDULE_CSV" --schedule-id "$SCHEDULE_ID" --seed "$SEED" \
+  --data-base-url "$DATA_BASE_URL" --sdn-base-url "$SDN_BASE_URL" \
+  --release-url "$DATA_BASE_URL/v1/network/demand" \
+  --telemetry-url "$DATA_BASE_URL/v1/sdn/links"
+python -m integration.orchestration.launcher "$RUN_DIR/manifest.plan.json"
+python -m unittest -v integration.tests.test_runner_preparation integration.tests.test_launcher
+```
+
+**Chỉ sau khi có văn bản QA/owner phê duyệt chạy trên exact checkout:** đặt approval JSON riêng
+với `gate=G2_PILOT_AUTHORIZED`, `git_commit`, `run_id`, `config_hash`, `profile` khớp plan,
+và `approval_ref` là mã/link approval thực tế. Đây là kiểm ràng buộc metadata, không phải
+hệ thống chữ ký; operator chịu trách nhiệm xác nhận hồ sơ phê duyệt. Không tự tạo approval để bỏ gate.
+H5 cần phê duyệt scope experimental rõ ràng. Với quyền chạy native đã được cấp:
+
+```bash
+python -m integration.orchestration.launcher "$RUN_DIR/manifest.plan.json" \
+  --execute --approval-file "$QA_APPROVAL_FILE" \
+  --data-python .venv-data/bin/python \
+  --sdn-manager .venv-sdn/bin/osken-manager \
+  --network-python /usr/bin/python3 --startup-lead-s 90
+```
+
+Cấu hình startup lead chỉ chọn start barrier thực tế; không đổi warm-up, H, deadline hoặc
+ngưỡng acceptance. Nếu không kịp barrier, sinh run ID mới sau khi reconcile run lỗi.
+Output: `manifest.json`, `launcher_evidence.json`, `raw/`, `state/*.log`,
+`state/decision-acks.jsonl`, SDN outbox, SQLite audit và pending-apply journal.
+Endpoint 2xx, process exit 0, hoặc metadata trạng thái `ok` không thay bằng chứng chất lượng
+và formal sign-off.

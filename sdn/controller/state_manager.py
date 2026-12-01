@@ -644,6 +644,7 @@ class StateManager:
         state_version: int,
         restarted_at_utc: str,
         config_version: Optional[str] = None,
+        prior_routing_history: Optional[Sequence[RoutingHistoryInterval]] = None,
     ) -> RoutingStateSnapshot:
         """
         Hydrate an existing run after a full OS-Ken/controller process restart (`REQ-13`, `REQ-16`)
@@ -697,6 +698,11 @@ class StateManager:
                 verification_status=VerificationStatus.UNKNOWN,
                 evidence_mode=None,
             )
+
+        if prior_routing_history:
+            for iv in prior_routing_history:
+                if iv.run_id == run_id and iv.flow_group_id in run_state.history:
+                    run_state.history[iv.flow_group_id].append(iv)
 
         self._runs[run_id] = run_state
         self._append_event(

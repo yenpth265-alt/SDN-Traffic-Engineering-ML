@@ -1496,27 +1496,41 @@ class DataEventPublisher:
         """
         Inspect durable outbox records loaded from `outbox_events.jsonl` / `outbox_acked.jsonl`
         and return metadata for the highest `state_version` `RoutingStateSnapshot` published
-        for `run_id`, or `None` if this is a fresh run.
+        for `run_id` (plus the latest persisted `RoutingHistory` intervals for post-restart
+        Snapshot `routing_history` consistency with Data), or `None` if this is a fresh run.
         """
         best: Optional[dict[str, Any]] = None
         best_sv = 0
+        best_hist_sv = 0
+        best_hist_intervals: list[dict[str, Any]] = []
         with self._lock:
             for rec in self._records.values():
-                if rec.run_id != run_id or rec.event_type != "RoutingStateSnapshot":
+                if rec.run_id != run_id:
                     continue
-                raw_sv = rec.payload.get("state_version")
-                if isinstance(raw_sv, bool) or not isinstance(raw_sv, int) or raw_sv < 1:
-                    continue
-                if raw_sv >= best_sv:
-                    best_sv = raw_sv
-                    best = {
-                        "run_id": run_id,
-                        "state_version": raw_sv,
-                        "dedup_key": rec.dedup_key,
-                        "acked": (rec.status == DeliveryStatus.DELIVERED),
-                        "status": rec.status.value,
-                        "published_at_utc": rec.payload.get("published_at_utc") or rec.enqueued_at_utc,
-                    }
+                if rec.event_type == "RoutingStateSnapshot":
+                    raw_sv = rec.payload.get("state_version")
+                    if isinstance(raw_sv, bool) or not isinstance(raw_sv, int) or raw_sv < 1:
+                        continue
+                    if raw_sv >= best_sv:
+                        best_sv = raw_sv
+                        best = {
+                            "run_id": run_id,
+                            "state_version": raw_sv,
+                            "dedup_key": rec.dedup_key,
+                            "acked": (rec.status == DeliveryStatus.DELIVERED),
+                            "status": rec.status.value,
+                            "published_at_utc": rec.payload.get("published_at_utc") or rec.enqueued_at_utc,
+                        }
+                elif rec.event_type == "RoutingHistory":
+                    detail = rec.payload.get("detail") if isinstance(rec.payload.get("detail"), dict) else rec.payload
+                    h_sv = detail.get("state_version") if isinstance(detail, dict) else None
+                    ivs = detail.get("intervals") if isinstance(detail, dict) else None
+                    if isinstance(h_sv, int) and not isinstance(h_sv, bool) and isinstance(ivs, list):
+                        if h_sv >= best_hist_sv:
+                            best_hist_sv = h_sv
+                            best_hist_intervals = list(ivs)
+        if best is not None:
+            best["routing_history_intervals"] = best_hist_intervals
         return best
 
     def sync_gate_status(

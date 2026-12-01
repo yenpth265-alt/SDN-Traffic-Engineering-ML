@@ -266,7 +266,8 @@ def run_preflight(root, manifest=None, *, check_api=False, stage="audit", env=No
         add("api_readiness", "NOT_RUN", "explicit live GET checks in target environment", "no HTTP requests")
     add("sdn_live_config_hash", "NOT_RUN", "verify actual SDN launch env + bound snapshot config_hash", "launcher/snapshot evidence pending")
     add("network_ack_sql", "NOT_RUN", "actual producer ACK, outbox drain and SQL read-back", "requires authorized pilot")
-    add("native_launcher", "NOT_RUN", "native lifecycle uses delivery gate before child processes", "not implemented by current baseline")
+    add("native_launcher", "NOT_RUN", "native lifecycle uses delivery gate before child processes",
+        "launcher.py implemented; native Ubuntu execution evidence still required")
     add("gate_authorization", "BLOCKED", "formal G1 sign-off and explicit QA authorization for live pilot",
         b["baseline"]["gate_status"])
     return {"schema_version": "runner_preflight_v1", "checked_at_utc": stamp(datetime.now(timezone.utc)),

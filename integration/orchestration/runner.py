@@ -23,9 +23,10 @@ from ml.inference.online import DataApiClient, OnlineForecastRunner
 from optimization.config_loader import load_optimization_config
 from optimization.planner import OptimizationController
 from optimization.service_client import OptimizationServiceClient
-from integration.orchestration.preflight import evaluate_sdn_health
+from integration.orchestration.preflight import evaluate_sdn_health, NoRedirect
 from integration.orchestration.run_manifest import SCHEMA, validate_plan
 from integration.orchestration.network_delivery import prepare_network_delivery
+from integration.orchestration.launch_checks import ack_count, verify_ready_rows
 
 
 class JsonHTTP:
@@ -36,7 +37,7 @@ class JsonHTTP:
         data = None if body is None else json.dumps(body, allow_nan=False).encode()
         request = urllib.request.Request(self.base_url + path, data=data, method=method,
                                          headers={"Content-Type": "application/json", **self.headers})
-        with urllib.request.urlopen(request, timeout=self.timeout_s) as reply:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=self.timeout_s) as reply:
             return json.load(reply)
 
 
@@ -73,14 +74,22 @@ def network_delivery_pending(directory, run_id):
         return True
     for path in expected:
         pending = {}
-        for line in path.read_text(encoding="utf-8").splitlines():
-            record = json.loads(line)
-            key = record.get("event_id") or record.get("batch_id") or record.get("batch_key")
-            if record.get("op") == "ack":
-                pending.pop(key, None)
-            else:
-                pending[key] = record.get("payload", {})
-        if any(payload.get("run_id") == run_id for payload in pending.values()):
+        try:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                record = json.loads(line)
+                key = record.get("event_id") or record.get("batch_id") or record.get("batch_key")
+                if not isinstance(key, str) or not key:
+                    return True
+                if record.get("op") == "ack":
+                    pending.pop(key, None)
+                else:
+                    payload = record.get("payload")
+                    if not isinstance(payload, dict) or payload.get("run_id") != run_id:
+                        return True
+                    pending[key] = payload
+        except (OSError, ValueError, TypeError, AttributeError):
+            return True
+        if pending:
             return True
     return False
 
@@ -156,6 +165,10 @@ class ClosedLoopRunner:
         self.safe_run_id = urllib.parse.quote(run["run_id"], safe="")
         self.network_pending = lambda: False
         self.registered = False
+        self.before_drain = lambda: None
+        self.after_drain = lambda: None
+        self.check_processes = lambda: None
+        self.topology = None
 
     def preflight(self):
         require(self.data("GET", "/health/ready").get("status") == "ready", "Data not ready")
@@ -164,6 +177,7 @@ class ClosedLoopRunner:
         self.registered = True
         deadline = time.monotonic() + self.readiness_timeout_s
         while True:
+            self.check_processes()
             ready = self.sdn("GET", "/health")
             ok, reasons = evaluate_sdn_health(ready)
             if ok:
@@ -172,7 +186,7 @@ class ClosedLoopRunner:
             self.sleep(.1)
         require(ready.get("run_id") == self.run_info["run_id"], "SDN is serving a different run")
         for key in ("config_version", "topology_version", "topology_hash"):
-            expected = self.run_info["config_version"] if key == "config_version" else self.run_info["topology_id"] if key == "topology_hash" else None
+            expected = self.run_info["config_version"] if key == "config_version" else self.run_info["topology_id"] if key == "topology_hash" else self.run_info["manifest"].get("topology_version")
             if expected is not None:
                 require(ready.get(key) == expected, f"SDN {key} mismatch")
 
@@ -199,6 +213,11 @@ class ClosedLoopRunner:
             snapshot = self.sdn("POST", "/snapshots", {"run_id": run["run_id"], "cutoff": cutoff,
                                 "lookback_L": run["lookback_bins"], "origin_refs": origins})
             snapshot_id = snapshot["snapshot_id"]
+            if self.topology is not None:
+                require(snapshot.get("config_hash") == run["config_hash"] and
+                        snapshot.get("topology_hash") == run["topology_id"], "Snapshot hash context mismatch")
+                self.audit.record("SNAPSHOT_CONTEXT", {key: snapshot.get(key) for key in
+                    ("snapshot_id", "config_hash", "topology_hash", "quality_status", "state_version")})
             target_end = utc(run["measurement_started_at_utc"]) + timedelta(seconds=cutoff + run["horizon_bins"])
             wait_end = time.monotonic() + self.snapshot_wait_s
             while True:
@@ -220,7 +239,11 @@ class ClosedLoopRunner:
                 result = predicted
             else:
                 if run["method_id"] != "M4":
+                    if self.topology is not None:
+                        ack_count(predicted, "inserted", {0, 48 * run["horizon_bins"]})
                     ready = self.optimizer.get_forecast_batch(run["run_id"], predicted["forecast_batch_id"])
+                if self.topology is not None:
+                    verify_ready_rows(ready, run, self.topology, cutoff)
                 routing = self.optimizer.get_routing_state(run_id=run["run_id"])
                 now = self.clock()
                 context = ready_forecast_context(ready, run, snapshot, routing, tick_at_utc=stamp(now))
@@ -238,6 +261,7 @@ class ClosedLoopRunner:
         try:
             self.preflight()
             while next_cutoff + run["horizon_bins"] <= run["measurement_s"]:
+                self.check_processes()
                 now = self.clock()
                 elapsed = math.floor((now - origin).total_seconds())
                 if elapsed < next_cutoff:
@@ -258,7 +282,9 @@ class ClosedLoopRunner:
             phases = run["manifest"].get("phases", {})
             finish_at = origin + timedelta(seconds=run["measurement_s"] + phases.get("drain_seconds", 10))
             while self.clock() < finish_at:
+                self.check_processes()
                 self.sleep(min(.1, (finish_at - self.clock()).total_seconds()))
+            self.before_drain()
         except BaseException:
             failed = True
             raise
@@ -266,8 +292,11 @@ class ClosedLoopRunner:
             if self.registered:
                 try:
                     self.drain()
-                except (ValueError, RuntimeError, OSError):
+                    if not failed:
+                        self.after_drain()
+                except Exception as exc:
                     failed = True
+                    self.audit.record("DRAIN_FAILED", {"error_type": type(exc).__name__})
                 self.audit.record("RUN_FINISHED", {"status": "failed" if failed else "ok"})
                 self.audit.flush()
                 self.data("PATCH", f"/v1/runs/{self.safe_run_id}/status", {"status": "failed" if failed else "ok"})
@@ -319,6 +348,16 @@ def main():
     if not args.execute:
         print(json.dumps(run, indent=2))
         return
+    runner, state_dir = build_runner(run, profile, topology)
+    with exclusive_run(state_dir / "runner.lock"):
+        result = runner.execute()
+    print(json.dumps(result))
+    if result["status"] != "ok":
+        raise SystemExit(1)
+
+
+def build_runner(run, profile, topology, *, client_type=OptimizationServiceClient):
+    """Share exactly the same closed-loop construction with the native launcher."""
     clock = lambda: datetime.now(timezone.utc)
     state_dir = Path(profile["state_dir"]) / hashlib.sha256(run["run_id"].encode()).hexdigest()
     state_dir.mkdir(parents=True, exist_ok=True)
@@ -330,7 +369,7 @@ def main():
     config = load_optimization_config(profile["optimization_config"])
     config.update(run_id=run["run_id"], config_hash=run["config_hash"], config_version=run["config_version"],
                   audit_log_path=str(state_dir / "optimizer.jsonl"))
-    client = OptimizationServiceClient(
+    client = client_type(
         OptimizationController(config), profile["data_base_url"], profile["sdn_base_url"],
         data_api_key=os.environ["SDN_OPTIMIZATION_KEY"], sdn_api_key=os.environ["SDN_NORTHBOUND_TOKEN"],
         sdn_auth_header="X-SDN-Token", sdn_auth_scheme="", timeout_sec=profile["http_timeout_s"],
@@ -347,11 +386,8 @@ def main():
         clock=clock, snapshot_wait_s=profile["snapshot_wait_s"], drain_timeout_s=profile["drain_timeout_s"],
         forecast_timeout_ms=profile["forecast_timeout_ms"], oracle_provider=oracle)
     runner.network_pending = lambda: network_delivery_pending(profile["network_outbox_dir"], run["run_id"])
-    with exclusive_run(state_dir / "runner.lock"):
-        result = runner.execute()
-    print(json.dumps(result))
-    if result["status"] != "ok":
-        raise SystemExit(1)
+    runner.topology = topology
+    return runner, state_dir
 
 
 if __name__ == "__main__":

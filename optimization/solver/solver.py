@@ -241,6 +241,10 @@ def solve_model(
 
         solve_ms = (time.time() - start_time) * 1000.0
         status = _read_status(prob)
+        # D-07: CBC báo status "Optimal" cả khi dừng vì time limit với nghiệm nguyên khả thi.
+        # sol_status phân biệt nghiệm tối ưu (1) với nghiệm khả thi chưa chứng minh tối ưu (2).
+        if status == "Optimal" and getattr(prob, "sol_status", None) == getattr(pulp, "LpSolutionIntegerFeasible", 2):
+            status = "Feasible"
 
         if status in ["Optimal", "Feasible"]:
             u_raw = _read_var_float(U)

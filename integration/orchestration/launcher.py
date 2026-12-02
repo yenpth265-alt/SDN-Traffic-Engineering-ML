@@ -16,7 +16,7 @@ import time
 from urllib.parse import quote
 
 from integration.orchestration.launch_checks import (
-    ack_count, local_endpoints, register_run, verify_registered, verify_sdn,
+    ack_count, local_endpoints, register_run, s0_rules_ready, verify_registered, verify_sdn,
 )
 from integration.orchestration.network_delivery import prepare_network_delivery
 from integration.orchestration.preflight import ROLE_KEYS, evaluate_sdn_health
@@ -142,7 +142,8 @@ def prelaunch(args, plan, runtime):
     require(sys.platform.startswith("linux") and os.geteuid() == 0, "Use dedicated Ubuntu lab with root Mininet privileges")
     require(sys.version_info[:2] == (3, 11), "Runner requires Python 3.11")
     require(20 <= args.startup_lead_s <= 300, "Startup lead must be 20–300 seconds")
-    for name in ("ip", "ovs-vsctl", "ovs-ofctl", "mn", args.data_python, args.sdn_manager, args.network_python):
+    for name in ("ip", "ovs-vsctl", "ovs-ofctl", "mn", "ping",
+                 args.data_python, args.sdn_manager, args.network_python):
         require(shutil.which(name) is not None, f"Missing executable: {name}")
     actual = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     require(actual == plan["git_commit"], "Checkout differs from manifest")
@@ -261,6 +262,12 @@ def execute(args, plan, profile, delivery):
                 process.start("mininet", [args.network_python, "-m", "integration.orchestration.mininet_worker",
                                           str(manifest_path), "--bridge", bridge], network_env)
                 wait_for(lambda: (state / "mininet.ready").exists(), t0 - 8, check)
+                evidence["last_stage"] = "s0_forwarding_probe"
+                wait_for(lambda: ready_call(sdn_http, "/health", lambda r: s0_rules_ready(r, plan)), t0 - 8, check)
+                (state / "start-s0-probes").touch(exist_ok=False)
+                s0_report = state / "s0_probes.json"
+                wait_for(s0_report.is_file, t0 - 8, check)
+                evidence["s0_probes"] = read_json(s0_report)
                 wait_for(lambda: ready_call(sdn_http, "/health", lambda r: evaluate_sdn_health(r)[0]), t0 - 8, check)
                 routing = runner.optimizer.get_routing_state(run_id=run["run_id"])
                 evidence["sdn"] = verify_sdn(sdn_http("GET", "/health"), routing, run, topology)

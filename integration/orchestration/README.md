@@ -148,7 +148,9 @@ Mã Launcher không thay thế formal owner sign-off hoặc G2/G3/G4. Không coi
    POST /v1/runs -> inserted=1; GET run/topology; POST lại đúng payload -> inserted=0.
 4. SDN Controller strict data_v1 + durable per-run outbox/idempotency, Mininet từ topology bundle;
    probe GET topology bằng NETWORK key tại từng namespace h1–h8.
-   Kiểm 6 switch, 48 route VERIFIED và initial paths, sync gate, cùng state version trong SQL.
+   Sau khi SDN lắp rule S0, Mininet gửi ICMP qua 48 flow canonical trước traffic origin và ghi
+   `state/s0_probes.json`. Kiểm 6 switch, 48 route VERIFIED, initial paths, sync gate và state
+   version trong SQL trước khi mở barrier cho producer.
 5. Khởi động đủ 8 receiver (packet log), 8 sender và telemetry collector;
    barrier trước traffic origin; không đưa key qua argv hoặc manifest.
 6. Runner closed-loop: history chỉ sau L30; Forecast READY đúng 48×H/coverage;
@@ -164,6 +166,7 @@ Mã Launcher không thay thế formal owner sign-off hoặc G2/G3/G4. Không coi
 ### Môi trường và giới hạn
 
 - Dedicated Ubuntu/Mininet/OVS lab, Python 3.11 cho Runner; Data và SDN venv riêng theo README.
+  Cần `ping` từ `iputils-ping` cho probe S0.
   Network dùng system Python có Mininet và PyYAML. Cần quyền root trong VM chuyên biệt.
 - Chỉ hỗ trợ native integration một máy; route quản trị Data là một bridge Linux **ngoài OVS fabric**
   với veth riêng cho 8 host, không thêm default route, không đo vào 32 directed link.

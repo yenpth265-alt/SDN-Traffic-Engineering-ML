@@ -183,9 +183,37 @@ jobs:
           print("DB_PLAN_READBACK_PASS", plan["run_id"], plan["config_hash"])
           PY
           kept=PYTHONPATH,DATA_API_KEY,SDN_RUNNER_KEY,SDN_READER_KEY,SDN_ML_KEY,SDN_OPTIMIZATION_KEY,SDN_SDN_KEY,SDN_NORTHBOUND_TOKEN,SDN_DATABASE_URL,SDN_QA_READBACK_DATABASE_URL
+          .venv-runner/bin/python - <<'PY' &
+          import json
+          import os
+          import time
+          from integration.orchestration.readback import read_cursor
+
+          run_id = os.environ["PILOT_RUN_ID"]
+          until = time.monotonic() + 280
+          while time.monotonic() < until:
+              with read_cursor() as cur:
+                  cur.execute("""
+                      SELECT detail->>'status' AS status, detail->>'stage' AS stage,
+                             detail->>'error_type' AS error_type, detail->>'http_status' AS http_status,
+                             count(*) AS count
+                      FROM public.events WHERE run_id = %s AND event_type = 'CONTROL_TICK'
+                        AND (detail->>'cutoff')::int >= 30
+                      GROUP BY 1,2,3,4 ORDER BY count DESC
+                  """, (run_id,))
+                  groups = [dict(row) for row in cur]
+                  if sum(row["count"] for row in groups) >= 12:
+                      print("LIVE_CONTROL_STAGE_SAMPLE", json.dumps(groups))
+                      break
+              time.sleep(3)
+          PY
+          diagnostics_pid=$!
           sudo --preserve-env="$kept" .venv-runner/bin/python -m integration.orchestration.launcher \
             "experiments/runs/$PILOT_RUN_ID/manifest.plan.json" --execute \
-            --approval-file "experiments/runs/$PILOT_RUN_ID/qa_approval.json" --startup-lead-s 90
+            --approval-file "experiments/runs/$PILOT_RUN_ID/qa_approval.json" --startup-lead-s 90 || launcher_rc=$?
+          if kill -0 "$diagnostics_pid" 2>/dev/null; then kill "$diagnostics_pid"; fi
+          wait "$diagnostics_pid" || true
+          exit "${launcher_rc:-0}"
       - name: Summarize live evidence
         if: always()
         run: |
@@ -223,6 +251,25 @@ jobs:
                             "forecast_batches", "predictions", "decision_batches"):
                   cur.execute(f"SELECT count(*) AS n FROM public.{table} WHERE run_id=%s", (run_id,))
                   summary[table] = cur.fetchone()["n"]
+              cur.execute("""
+                  SELECT detail->>'status' AS status, detail->>'stage' AS stage,
+                         detail->>'error_type' AS error_type, detail->>'http_status' AS http_status,
+                         count(*) AS count,
+                         round(avg(extract(epoch FROM
+                             (detail->>'finished_at_utc')::timestamptz -
+                             (detail->>'started_at_utc')::timestamptz) * 1000), 2) AS elapsed_ms_mean
+                  FROM public.events WHERE run_id = %s AND event_type = 'CONTROL_TICK'
+                  GROUP BY 1,2,3,4 ORDER BY count DESC
+              """, (run_id,))
+              summary["tick_outcomes_by_stage"] = [
+                  {**row, "elapsed_ms_mean": float(row["elapsed_ms_mean"]) if row["elapsed_ms_mean"] is not None else None}
+                  for row in cur
+              ]
+              cur.execute("""
+                  SELECT quality_status, count(*) AS count
+                  FROM public.snapshots WHERE run_id = %s GROUP BY 1 ORDER BY count DESC
+              """, (run_id,))
+              summary["snapshot_quality"] = [dict(row) for row in cur]
           last_stage = run / "launcher_evidence.json"
           evidence = json.loads(last_stage.read_text()) if last_stage.exists() else {}
           probes = json.loads(probes_path.read_text()) if probes_path.exists() else {}

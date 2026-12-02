@@ -3,6 +3,7 @@
 Run only via launcher on a dedicated Ubuntu lab. Never call mn -c globally.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -61,10 +62,35 @@ def build_network(topology):
         raise
 
 
+def probe_initial_paths(net, topology, deadline):
+    hosts = {host.name: host for host in net.hosts}
+    addresses = {host["host_id"]: host["ip"] for host in topology["hosts"]}
+
+    def probe(flow):
+        source, target = flow["src_host"], flow["dst_host"]
+        remaining = deadline - time.time()
+        if STOP or remaining <= 0:
+            return False
+        process = hosts[source].popen(
+            ["ping", "-n", "-c", "2", "-i", "0.1", "-W", "1", "-I", f"{source}-eth0", addresses[target]],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        try:
+            return process.wait(timeout=min(2.0, remaining)) == 0
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+            return False
+
+    with ThreadPoolExecutor(max_workers=len(hosts)) as pool:
+        flows = topology["flow_groups"]
+        return {flow["flow_group_id"]: result for flow, result in zip(flows, pool.map(probe, flows))}
+
+
 def main():
     import ipaddress
     from integration.orchestration.launch_checks import local_endpoints
-    from integration.orchestration.run_manifest import read_yaml, utc
+    from integration.orchestration.run_manifest import read_yaml, utc, write_new
     from integration.orchestration.network_delivery import prepare_network_delivery
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("manifest", type=Path)
@@ -126,6 +152,13 @@ def main():
             if p.wait(timeout=5):
                 raise RuntimeError(f"Data topology probe failed in {host.name}")
         (state / "mininet.ready").touch(exist_ok=False)
+        wait_until(lambda: (state / "start-s0-probes").exists(), t0 - 8)
+        probes = probe_initial_paths(net, topology, t0 - 8)
+        temporary_report = state / "s0_probes.tmp"
+        write_new(temporary_report, {"successful": sum(probes.values()), "flows": probes})
+        temporary_report.rename(state / "s0_probes.json")
+        if not all(probes.values()):
+            raise RuntimeError("S0 forwarding probes did not reach all canonical flow groups")
         wait_until(lambda: (state / "start-producers").exists(), t0 - 2)
         for host in net.hosts:
             start(host, f"receiver-{host.name}", "network/traffic_generator/receiver.py",

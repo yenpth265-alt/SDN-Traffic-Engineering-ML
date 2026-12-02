@@ -3,13 +3,15 @@ import copy
 import json
 from pathlib import Path
 import tempfile
+import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from integration.orchestration.launch_checks import (
-    ack_count, local_endpoints, register_run, verify_ready_rows, verify_sdn,
+    ack_count, local_endpoints, register_run, s0_rules_ready, verify_ready_rows, verify_sdn,
 )
 from integration.orchestration.launcher import approved, required_env, wait_for, main
+from integration.orchestration.mininet_worker import probe_initial_paths
 from integration.orchestration.network_delivery import prepare_network_delivery
 from integration.orchestration.preflight import ROLE_KEYS
 from integration.orchestration.readback import compare_rows, records
@@ -85,6 +87,37 @@ class LauncherTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ack_count({"inserted": value}, "inserted", {0, 1})
         self.assertEqual(ack_count({"inserted": 0}, "inserted", {0}), 0)
+
+    def test_s0_probe_gate_uses_installed_rules_before_verified_flows(self):
+        plan = {**RUN, **{key: TOPO[key] for key in ("topology_hash", "topology_version")}}
+        health = {**plan, "readiness_state": "VERIFICATION_PENDING",
+                  "sdn_readiness": {"connected_switch_count": 6, "verified_flow_count": 0}}
+        self.assertTrue(s0_rules_ready(health, plan))
+        self.assertFalse(s0_rules_ready(dict(health, readiness_state="BOOTSTRAPPING"), plan))
+        self.assertFalse(s0_rules_ready(dict(health, sdn_readiness={"connected_switch_count": 5}), plan))
+        with self.assertRaisesRegex(ValueError, "initial rules"):
+            s0_rules_ready(dict(health, readiness_state="INSTALL_FAILED"), plan)
+        with self.assertRaisesRegex(ValueError, "run_id"):
+            s0_rules_ready(dict(health, run_id="different-run"), plan)
+
+    def test_s0_probes_cover_canonical_flow_groups_in_host_namespaces(self):
+        hosts = {}
+        for item in TOPO["hosts"]:
+            host = Mock()
+            host.name = item["host_id"]
+            host.popen.return_value.wait.return_value = 0
+            hosts[host.name] = host
+        net = Mock(hosts=list(hosts.values()))
+        flow_groups = {flow["flow_group_id"] for flow in TOPO["flow_groups"]}
+        results = probe_initial_paths(net, TOPO, time.time() + 5)
+        self.assertEqual(results, dict.fromkeys(flow_groups, True))
+        for name, source in hosts.items():
+            self.assertEqual(source.popen.call_count, 6)
+            for call in source.popen.call_args_list:
+                self.assertEqual(call.args[0][-3:-1], ["-I", f"{name}-eth0"])
+        expired = probe_initial_paths(net, TOPO, time.time() - 1)
+        self.assertEqual(expired, dict.fromkeys(flow_groups, False))
+        self.assertTrue(all(host.popen.call_count == 6 for host in hosts.values()))
 
     def test_sdn_matches_native_schema_and_rejects_closed_sync(self):
         health = {"run_id": RUN["run_id"], "config_version": "v1.0", "topology_hash": TOPO["topology_hash"],

@@ -68,6 +68,16 @@ def verify_registered(data, run, topology):
     return bundle
 
 
+def s0_rules_ready(health, plan):
+    """Allow pre-traffic probes after SDN installs the canonical rules."""
+    for key in ("run_id", "topology_hash", "topology_version", "config_version", "config_hash"):
+        require(health.get(key) == plan[key], f"SDN bootstrap context mismatch: {key}")
+    stage = health.get("readiness_state")
+    require(stage != "INSTALL_FAILED", "SDN failed to install the initial rules")
+    return stage in {"VERIFICATION_PENDING", "VERIFIED"} and health.get("sdn_readiness", {}).get(
+        "connected_switch_count") == 6
+
+
 def verify_sdn(health, routing, run, topology):
     ok, reasons = evaluate_sdn_health(health)
     require(ok, "SDN readiness: " + "; ".join(reasons))

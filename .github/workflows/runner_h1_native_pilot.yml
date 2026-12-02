@@ -24,8 +24,8 @@ jobs:
           --health-cmd "pg_isready -U pilot_admin -d postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      CANDIDATE: 34634e43d8c1072325608bffcfd8ad6e9c36a7b3
-      CANDIDATE_TREE: 81182a9d40cd847cf381ad83f6885c360253323c
+      CANDIDATE: 79ab7da75eba644347e509546c06da92b40e4f00
+      CANDIDATE_TREE: 2ce822eb9f817b49de8554c31671783d73c620c1
       DATA_URL: http://172.31.240.1:8000
       SDN_URL: http://127.0.0.1:18080
       PYTHONUNBUFFERED: '1'
@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 34634e43d8c1072325608bffcfd8ad6e9c36a7b3
+          ref: 79ab7da75eba644347e509546c06da92b40e4f00
           path: candidate
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -177,7 +177,7 @@ jobs:
           verify_database(plan)
           approval = {k: plan[k] for k in ("git_commit", "run_id", "config_hash", "profile")}
           approval.update(gate="G2_PILOT_AUTHORIZED",
-                          approval_ref="QA/Runner approved this exact-candidate H1/M3 pilot on GitHub Actions on 2026-12-02.")
+                          approval_ref="QA/Runner approved the H1/M3 pilot on exact S0 fix 79ab7da on GitHub Actions on 2026-12-02.")
           approved(plan, approval)
           write_new(Path(runtime["state_dir"]).parent / "qa_approval.json", approval)
           print("DB_PLAN_READBACK_PASS", plan["run_id"], plan["config_hash"])
@@ -185,80 +185,7 @@ jobs:
           kept=PYTHONPATH,DATA_API_KEY,SDN_RUNNER_KEY,SDN_READER_KEY,SDN_ML_KEY,SDN_OPTIMIZATION_KEY,SDN_SDN_KEY,SDN_NORTHBOUND_TOKEN,SDN_DATABASE_URL,SDN_QA_READBACK_DATABASE_URL
           sudo --preserve-env="$kept" .venv-runner/bin/python -m integration.orchestration.launcher \
             "experiments/runs/$PILOT_RUN_ID/manifest.plan.json" --execute \
-            --approval-file "experiments/runs/$PILOT_RUN_ID/qa_approval.json" --startup-lead-s 90 &
-          launcher_pid=$!
-          probe_result=0
-          sudo /usr/bin/python3 - "experiments/runs/$PILOT_RUN_ID" <<'PY' || probe_result=$?
-          from concurrent.futures import ThreadPoolExecutor
-          from datetime import datetime, timezone
-          import json
-          from pathlib import Path
-          import subprocess
-          import sys
-          import time
-
-          run = Path(sys.argv[1])
-          manifest_path = run / "manifest.json"
-          state = run / "state"
-          until = time.monotonic() + 65
-          while time.monotonic() < until:
-              if (state / "mininet.ready").is_file() and "S0 Bootstrap Report:" in (state / "sdn.log").read_text(errors="replace"):
-                  break
-              time.sleep(0.25)
-          else:
-              raise SystemExit("S0 probe prerequisites not reached")
-
-          bound = json.loads(manifest_path.read_text())
-          traffic_origin = datetime.fromisoformat(bound["traffic_started_at_utc"])
-          if (traffic_origin - datetime.now(timezone.utc)).total_seconds() < 15:
-              raise SystemExit("S0 probe must finish before the planned traffic origin")
-          topology = json.loads(Path("configs/network/topology_bundle.json").read_text())
-          host_ips = {h["host_id"]: h["ip"] for h in topology["hosts"]}
-          workers = []
-          for path in Path("/proc").glob("[0-9]*/cmdline"):
-              try:
-                  args = path.read_bytes().split(b"\0")
-              except FileNotFoundError:
-                  continue
-              if b"integration.orchestration.mininet_worker" in args and str(manifest_path).encode() in args:
-                  workers.append(path.parent)
-          assert len(workers) == 1, "Expected one Mininet worker for this run"
-          worker = workers[0]
-          children = (worker / "task" / worker.name / "children").read_text().split()
-          hosts = {}
-          for pid in children:
-              try:
-                  args = (Path("/proc") / pid / "cmdline").read_bytes().split(b"\0")
-              except FileNotFoundError:
-                  continue
-              for name in host_ips:
-                  if f"mininet:{name}".encode() in args:
-                      hosts[name] = pid
-          assert hosts.keys() == host_ips.keys(), "Mininet worker is missing canonical host namespaces"
-
-          def probe(flow):
-              source, target = flow["src_host"], flow["dst_host"]
-              result = subprocess.run(["mnexec", "-a", hosts[source], "ping", "-n", "-c", "1", "-W", "1",
-                                       "-I", f"{source}-eth0", host_ips[target]],
-                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
-              return {"flow_group_id": flow["flow_group_id"], "success": result.returncode == 0}
-
-          with ThreadPoolExecutor(max_workers=8) as pool:
-              results = list(pool.map(probe, topology["flow_groups"]))
-          completed_at = datetime.now(timezone.utc)
-          assert completed_at < traffic_origin, "S0 probe reached the traffic origin"
-          count = sum(p["success"] for p in results)
-          evidence = {"source": "S0 ICMP via Mininet namespaces before traffic origin",
-                      "completed_at_utc": completed_at.isoformat(), "successful": count,
-                      "expected": len(results), "probes": results}
-          (run / "s0_probe.json").write_text(json.dumps(evidence, indent=2) + "\n")
-          print(f"S0 dataplane probes before traffic origin: {count}/{len(results)}")
-          assert count == len(results), "S0 probes failed to reach some destinations"
-          PY
-          launcher_result=0
-          wait "$launcher_pid" || launcher_result=$?
-          if ((launcher_result)); then exit "$launcher_result"; fi
-          exit "$probe_result"
+            --approval-file "experiments/runs/$PILOT_RUN_ID/qa_approval.json" --startup-lead-s 90
       - name: Summarize live evidence
         if: always()
         run: |
@@ -276,9 +203,12 @@ jobs:
           run = Path("experiments/runs") / run_id
           dst = Path("pilot_evidence")
           dst.mkdir(exist_ok=True)
-          for name in ("manifest.plan.json", "manifest.json", "launcher_evidence.json", "s0_probe.json"):
+          for name in ("manifest.plan.json", "manifest.json", "launcher_evidence.json"):
               if (run / name).exists():
                   shutil.copyfile(run / name, dst / name)
+          probes_path = run / "state" / "s0_probes.json"
+          if probes_path.exists():
+              shutil.copyfile(probes_path, dst / probes_path.name)
           state = run / "state" / sha256(run_id.encode()).hexdigest()
           status = state / "execution_status.json"
           if status.exists():
@@ -295,7 +225,9 @@ jobs:
                   summary[table] = cur.fetchone()["n"]
           last_stage = run / "launcher_evidence.json"
           evidence = json.loads(last_stage.read_text()) if last_stage.exists() else {}
-          summary.update(last_stage=evidence.get("last_stage"),
+          probes = json.loads(probes_path.read_text()) if probes_path.exists() else {}
+          summary.update(s0_probes_successful=probes.get("successful"),
+                         last_stage=evidence.get("last_stage"),
                          failure_type=evidence.get("failure_type"),
                          delivery_verified=evidence.get("delivery_verified", False),
                          pass_system=False)

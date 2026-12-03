@@ -331,6 +331,40 @@ def test_closed_loop_orders_ready_decision_apply_and_data_ack(tmp_path):
     assert tick["data_ack"] == "VERIFIED" and tick["apply_status"] == "APPLIED"
 
 
+def test_snapshot_uses_the_causal_as_of_from_readiness(tmp_path):
+    lab, calls = closed_loop_lab(tmp_path)
+    original_sdn = lab.runner.sdn
+
+    def readiness(method, path, *, timeout_s):
+        assert method == "GET" and path.endswith("?cutoff=1&lookback=1")
+        assert 0 < timeout_s <= .2
+        calls.append("history_readiness")
+        return {"run_id": "run", "cutoff": 1, "lookback": 1,
+                "as_of": lab.clock().isoformat(),
+                "valid": 48 if calls.count("history_readiness") == 2 else 47}
+
+    def snapshot(method, path, body):
+        assert body["response_format"] == "summary"
+        assert body["snapshot_as_of_utc"] == lab.clock().isoformat()
+        result = original_sdn(method, path, body)
+        return {**result, "snapshot_as_of_utc": body["snapshot_as_of_utc"],
+                "expected_bin_count": 48, "valid_bin_count": 48}
+
+    lab.runner.history_readiness, lab.runner.sdn = readiness, snapshot
+    assert lab.runner.tick(1)["status"] == "APPLY_REQUESTED"
+    assert calls[:4] == ["routing", "history_readiness", "history_readiness", "snapshot"]
+
+
+def test_unreleased_demand_never_closes_an_incomplete_snapshot(tmp_path):
+    lab, calls = closed_loop_lab(tmp_path)
+    lab.runner.history_readiness = lambda *args, **kwargs: {
+        "run_id": "run", "cutoff": 1, "lookback": 1, "valid": 47,
+    }
+    assert lab.runner.tick(1)["status"] == "SKIPPED_INCOMPLETE_HISTORY"
+    assert calls == ["routing"]
+    assert lab.audit.outcomes()[0]["history_valid"] == 47
+
+
 def test_snapshot_consumes_deadline_no_forecast_or_apply(tmp_path):
     lab, calls = closed_loop_lab(tmp_path, late_snapshot=True)
     assert lab.runner.tick(1)["status"] == "SKIPPED_DEADLINE"

@@ -367,7 +367,7 @@ class ClosedLoopRunner:
         stop_at = min(cutoff_at + timedelta(seconds=self.snapshot_wait_s), deadline)
         query = urllib.parse.urlencode({"cutoff": cutoff, "lookback": lookback})
         path = f"/v1/runs/{self.safe_run_id}/demand-history-readiness?{query}"
-        while (remaining := (stop_at - self.clock()).total_seconds()) > 0:
+        while (remaining := (stop_at - self.clock()).total_seconds()) >= .01:
             reply = self.history_readiness("GET", path, timeout_s=remaining)
             require(reply["run_id"] == self.run_info["run_id"] and reply["cutoff"] == cutoff
                     and reply["lookback"] == lookback, "Demand readiness context mismatch")

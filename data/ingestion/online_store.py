@@ -36,6 +36,34 @@ def lock_run(cursor, run_id):
     return run
 
 
+def read_run(cursor, run_id):
+    cursor.execute("SELECT *, clock_timestamp() AS now FROM public.runs WHERE run_id = %s", (run_id,))
+    run = cursor.fetchone()
+    if run is None:
+        raise MissingRun("Unknown run_id")
+    return run
+
+
+def demand_history_readiness(cursor, run, cutoff, lookback):
+    origin = run["measurement_started_at_utc"]
+    if origin is None:
+        raise Conflict("Run is missing measurement_started_at_utc")
+    if cutoff < lookback or cutoff > run["measurement_s"]:
+        raise ValueError("Cutoff must enclose a full measurement history window")
+    end = origin + timedelta(seconds=cutoff)
+    as_of = run["now"]
+    check_time(run, end)
+    cursor.execute("""
+        SELECT count(*) FILTER (WHERE requested_mbps IS NOT NULL) AS valid
+        FROM public.demand_observations
+        WHERE run_id = %s AND window_start_utc >= %s AND window_end_utc <= %s
+          AND released_at_utc <= %s AND available_at_utc <= %s
+    """, (run["run_id"], end - timedelta(seconds=lookback), end, as_of, as_of))
+    valid = cursor.fetchone()["valid"]
+    return {"run_id": run["run_id"], "cutoff": cutoff, "lookback": lookback,
+            "as_of": as_of, "valid": valid}
+
+
 def insert_once(cursor, table, row, key, generated=(), mutable=()):
     query = sql.SQL("INSERT INTO public.{} ({}) VALUES ({}) ON CONFLICT ({}) DO NOTHING")
     cursor.execute(query.format(sql.Identifier(table), sql.SQL(", ").join(map(sql.Identifier, row)),

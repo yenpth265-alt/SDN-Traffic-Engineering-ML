@@ -38,10 +38,10 @@ def authorized(*roles):
     return Depends(check)
 
 
-def db_call(operation, run_id, *args):
+def db_call(operation, run_id, *args, lock=True):
     try:
         with store.transaction() as cursor:
-            run = store.lock_run(cursor, run_id) if run_id is not None else None
+            run = (store.lock_run if lock else store.read_run)(cursor, run_id) if run_id is not None else None
             return operation(cursor, run, *args)
     except store.MissingRun as error:
         raise HTTPException(404, str(error)) from error
@@ -126,7 +126,26 @@ def get_snapshot(run_id: str, snapshot_id: str):
         return Response(bytes(row["payload"]), media_type="application/json",
                         headers={"X-Content-SHA256": row["payload_hash"]})
 
-    return db_call(lookup, run_id, snapshot_id)
+    return db_call(lookup, run_id, snapshot_id, lock=False)
+
+
+@app.head(PREFIX + "/runs/{run_id}/snapshots/{snapshot_id}", dependencies=[authorized("SDN", "READER")])
+def head_snapshot(run_id: str, snapshot_id: str):
+    def lookup(cursor, run, key):
+        cursor.execute("SELECT payload_hash FROM public.snapshots WHERE run_id = %s AND snapshot_id = %s",
+                       (run["run_id"], key))
+        row = cursor.fetchone()
+        if row is None:
+            raise HTTPException(404, "Unknown snapshot_id for this run")
+        return Response(headers={"X-Content-SHA256": row["payload_hash"]})
+
+    return db_call(lookup, run_id, snapshot_id, lock=False)
+
+
+@app.get(PREFIX + "/runs/{run_id}/demand-history-readiness", dependencies=[authorized("RUNNER")])
+def history_readiness(run_id: str, cutoff: Annotated[int, Query(ge=1)],
+                      lookback: Annotated[int, Query(gt=0, le=3600)]):
+    return db_call(store.demand_history_readiness, run_id, cutoff, lookback, lock=False)
 
 
 @app.get(PREFIX + "/runs/{run_id}/demand-history", dependencies=[authorized("SDN")])

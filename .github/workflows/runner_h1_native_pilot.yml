@@ -24,8 +24,8 @@ jobs:
           --health-cmd "pg_isready -U pilot_admin -d postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      CANDIDATE: 79ab7da75eba644347e509546c06da92b40e4f00
-      CANDIDATE_TREE: 2ce822eb9f817b49de8554c31671783d73c620c1
+      CANDIDATE: 352e9081fa51683ed3f6060d8ba6717e1a1c2e55
+      CANDIDATE_TREE: 5a3827737c19b89dc995a2f5c1f7ade23fed3b5e
       DATA_URL: http://172.31.240.1:8000
       SDN_URL: http://127.0.0.1:18080
       PYTHONUNBUFFERED: '1'
@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 79ab7da75eba644347e509546c06da92b40e4f00
+          ref: 352e9081fa51683ed3f6060d8ba6717e1a1c2e55
           path: candidate
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -177,7 +177,7 @@ jobs:
           verify_database(plan)
           approval = {k: plan[k] for k in ("git_commit", "run_id", "config_hash", "profile")}
           approval.update(gate="G2_PILOT_AUTHORIZED",
-                          approval_ref="QA/Runner approved the H1/M3 pilot on exact S0 fix 79ab7da on GitHub Actions on 2026-12-02.")
+                          approval_ref="User approved the Runner Snapshot fix and its H1/M3 validation on 2026-12-03. Candidate SHA and run context are pinned by this job.")
           approved(plan, approval)
           write_new(Path(runtime["state_dir"]).parent / "qa_approval.json", approval)
           print("DB_PLAN_READBACK_PASS", plan["run_id"], plan["config_hash"])
@@ -280,6 +280,7 @@ jobs:
                          pass_system=False)
           (dst / "sql_and_launcher_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
           print(json.dumps(summary, indent=2))
+          print("CONTROL_READBACK", json.dumps(evidence.get("control", {})))
           masks = tuple(v for k, v in os.environ.items()
                         if (k.startswith("SDN_") or k == "DATA_API_KEY") and v)
           for log in sorted((run / "state").glob("*.log")):
@@ -295,3 +296,19 @@ jobs:
           path: candidate/pilot_evidence/
           if-no-files-found: ignore
           retention-days: 14
+      - name: Require verified live control
+        run: |
+          .venv-runner/bin/python - <<'PY'
+          import json
+          from pathlib import Path
+
+          evidence = json.loads(Path("pilot_evidence/launcher_evidence.json").read_text())
+          control = evidence.get("control", {})
+          results = control.get("apply_results", {}).values()
+          assert evidence.get("delivery_verified"), "PostgreSQL delivery readback missing"
+          assert control.get("ready_forecasts", 0) > 0, "No live Forecast READY"
+          assert control.get("status") == "VERIFIED", "No live Decision/ApplyResult readback"
+          assert any(result["response"] == "APPLIED" or result["kept"] == 48 for result in results), (
+              "No successful live ApplyResult or verified no-op"
+          )
+          PY

@@ -34,12 +34,12 @@ class JsonHTTP:
     def __init__(self, base_url, headers, timeout_s=1):
         self.base_url, self.headers, self.timeout_s = base_url.rstrip("/"), headers, timeout_s
 
-    def __call__(self, method, path, body=None):
+    def __call__(self, method, path, body=None, *, timeout_s=None):
         data = None if body is None else json.dumps(body, allow_nan=False).encode()
         request = urllib.request.Request(self.base_url + path, data=data, method=method,
                                          headers={"Content-Type": "application/json", **self.headers})
-        with urllib.request.build_opener(NoRedirect()).open(request, timeout=self.timeout_s) as reply:
-            return json.load(reply)
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=self.timeout_s if timeout_s is None else min(timeout_s, self.timeout_s)) as reply:
+            return None if method == "HEAD" else json.load(reply)
 
 
 @contextmanager
@@ -238,6 +238,7 @@ class ClosedLoopRunner:
         self.after_drain = lambda: None
         self.check_processes = lambda: None
         self.topology = None
+        self.history_readiness = None
         self.monotonic = monotonic
         self.decision_journal = None
         self.ml_receipts = None
@@ -357,6 +358,31 @@ class ClosedLoopRunner:
         self.audit.finish_tick(cutoff, outcome)
         return result
 
+    def wait_for_history(self, cutoff, deadline, detail):
+        lookback = self.run_info["lookback_bins"]
+        expected = len(self.topology["flow_groups"]) * lookback
+        # H1 spends at most its initial 200 ms on release/ingest. Keep the
+        # remainder available for snapshot, forecast and deadline-aware apply.
+        cutoff_at = utc(self.run_info["measurement_started_at_utc"]) + timedelta(seconds=cutoff)
+        stop_at = min(cutoff_at + timedelta(seconds=self.snapshot_wait_s), deadline)
+        query = urllib.parse.urlencode({"cutoff": cutoff, "lookback": lookback})
+        path = f"/v1/runs/{self.safe_run_id}/demand-history-readiness?{query}"
+        while (remaining := (stop_at - self.clock()).total_seconds()) > 0:
+            reply = self.history_readiness("GET", path, timeout_s=remaining)
+            require(reply["run_id"] == self.run_info["run_id"] and reply["cutoff"] == cutoff
+                    and reply["lookback"] == lookback, "Demand readiness context mismatch")
+            valid = reply["valid"]
+            require(type(valid) is int and 0 <= valid <= expected, "Invalid demand readiness count")
+            detail["history_valid"] = valid
+            detail["history_expected"] = expected
+            if valid == expected and self.clock() < stop_at:
+                as_of = utc(reply["as_of"])
+                require(cutoff_at <= as_of < deadline, "Demand readiness as_of outside tick")
+                detail["snapshot_as_of_utc"] = reply["as_of"]
+                return reply["as_of"]
+            self.sleep(min(.015, max(0., (stop_at - self.clock()).total_seconds())))
+        return None
+
     def _tick(self, cutoff, deadline, detail, stage):
         run = self.run_info
         if cutoff < run["lookback_bins"]:
@@ -373,9 +399,14 @@ class ClosedLoopRunner:
             return {"status": "SKIPPED_BACKPRESSURE"}
         origins = {k: run[k] for k in ("run_started_at_utc", "traffic_started_at_utc", "measurement_started_at_utc")}
         origins.update(warmup_s=run["warmup_s"], delta_s=1)
-        snapshot = stage("SNAPSHOT", lambda: self.sdn("POST", "/snapshots",
-                         {"run_id": run["run_id"], "cutoff": cutoff,
-                          "lookback_L": run["lookback_bins"], "origin_refs": origins}))
+        request = {"run_id": run["run_id"], "cutoff": cutoff,
+                   "lookback_L": run["lookback_bins"], "origin_refs": origins}
+        if self.history_readiness is not None:
+            as_of = stage("HISTORY_READINESS", lambda: self.wait_for_history(cutoff, deadline, detail))
+            if as_of is None:
+                return {"status": "SKIPPED_INCOMPLETE_HISTORY"}
+            request.update(snapshot_as_of_utc=as_of, response_format="summary")
+        snapshot = stage("SNAPSHOT", lambda: self.sdn("POST", "/snapshots", request))
         snapshot_id = snapshot["snapshot_id"]
         detail.update(snapshot_id=snapshot_id, state_version=snapshot.get("state_version"),
                       snapshot_quality=snapshot.get("quality_status"))
@@ -384,11 +415,20 @@ class ClosedLoopRunner:
                     snapshot.get("config_hash") == run["config_hash"] and
                     snapshot.get("topology_hash") == run["topology_id"], "Snapshot context mismatch")
 
+        if self.history_readiness is not None:
+            require(utc(snapshot["snapshot_as_of_utc"]) == utc(request["snapshot_as_of_utc"]),
+                    "Snapshot as_of differs from confirmed readiness")
+            expected = detail["history_expected"]
+            if snapshot.get("quality_status") == "VALID":
+                require(snapshot.get("valid_bin_count") == expected
+                        and snapshot.get("expected_bin_count") == expected, "Snapshot history coverage mismatch")
+
         def wait_snapshot():
             wait_end = self.monotonic() + self.snapshot_wait_s
             while self.clock() < deadline:
                 try:
-                    self.data("GET", f"/v1/runs/{self.safe_run_id}/snapshots/{urllib.parse.quote(snapshot_id, safe='')}")
+                    method = "HEAD" if self.history_readiness is not None else "GET"
+                    self.data(method, f"/v1/runs/{self.safe_run_id}/snapshots/{urllib.parse.quote(snapshot_id, safe='')}")
                     return
                 except urllib.error.HTTPError as exc:
                     if exc.code != 404:
@@ -729,6 +769,7 @@ def build_runner(run, profile, topology, *, client_type=JournaledOptimizationCli
         forecast_timeout_ms=profile["forecast_timeout_ms"], oracle_provider=oracle)
     runner.network_pending = lambda: network_delivery_pending(profile["network_outbox_dir"], run["run_id"])
     runner.topology = topology
+    runner.history_readiness = data
     runner.decision_journal = decision_journal
     if forecasts is not None:
         ml_client.replay_journal = forecasts.journal

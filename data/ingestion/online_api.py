@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Res
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader
-from pydantic import TypeAdapter, ValidationError
+from pydantic import Field, TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from . import online_store as store
@@ -62,8 +62,20 @@ def ack(operation, payload, *args):
 
 
 @app.post(PREFIX + "/network/demand", dependencies=[authorized("NETWORK")])
-def demand(payload: Demand):
-    return ack(store.ingest_demand, payload)
+def demand(payload: Demand | Annotated[list[Demand], Field(min_length=1, max_length=48)]):
+    if isinstance(payload, Demand):
+        return ack(store.ingest_demand, payload)
+
+    first = payload[0]
+    if any((row.run_id, row.bin_index) != (first.run_id, first.bin_index) for row in payload):
+        raise HTTPException(422, "Demand batch must describe one run and bin")
+    if len({row.flow_group_id for row in payload}) != len(payload):
+        raise HTTPException(422, "Demand batch contains duplicate flow groups")
+
+    def ingest(cursor, run):
+        return sum(store.ingest_demand(cursor, run, row) for row in payload)
+
+    return {"inserted": db_call(ingest, first.run_id)}
 
 
 @app.post(PREFIX + "/network/traffic", dependencies=[authorized("NETWORK")])

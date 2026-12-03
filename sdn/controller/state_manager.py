@@ -1958,7 +1958,7 @@ class StateManager:
                 rec.evidence_mode = ev.evidence_mode
                 state_changed = True
             else:
-                rec.confirmed_at = ev_ts
+                # Keep confirmed_at aligned with the current routing history interval.
                 rec.evidence_mode = ev.evidence_mode
 
         staged.reconcile_required = False

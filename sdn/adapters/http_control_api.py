@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import logging
 import math
 import threading
 from collections import deque
@@ -463,6 +464,7 @@ class SDNNorthboundHTTPApp:
         data_publisher: Optional[DataEventPublisher] = None,
         config: Optional[NorthboundAPIConfig] = None,
         health_provider: Optional[Callable[[], dict[str, Any]]] = None,
+        reconcile_after_apply: Optional[Callable[[ApplyResponse], None]] = None,
         spawn_fn: Optional[Callable[[Callable[[], None]], Any]] = None,
     ) -> None:
         self._state_manager = state_manager
@@ -472,6 +474,7 @@ class SDNNorthboundHTTPApp:
         self._data_publisher = data_publisher
         self._config = config or NorthboundAPIConfig()
         self._health_provider = health_provider
+        self._reconcile_after_apply = reconcile_after_apply
         self._spawn_fn = spawn_fn or _cooperative_spawn
         self._jobs_lock = threading.RLock()
         self._jobs: dict[tuple[str, str], ApplyJobRecord] = {}
@@ -1356,6 +1359,13 @@ class SDNNorthboundHTTPApp:
                     if self._active_batch_by_run.get(req.run_id) == req.decision_batch_id:
                         self._active_batch_by_run.pop(req.run_id, None)
                 self._publish_after_apply(req.run_id, resp)
+                if self._reconcile_after_apply is not None:
+                    try:
+                        self._reconcile_after_apply(resp)
+                    except Exception:
+                        logging.getLogger(__name__).exception(
+                            "Could not schedule OVS reconciliation for batch %s", req.decision_batch_id
+                        )
             except Exception as exc:
                 with self._jobs_lock:
                     job.queue_wait_ms = q_wait_ms

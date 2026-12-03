@@ -1,8 +1,14 @@
 name: Runner H1/M3 native pilot
 
 on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: QA-approved full commit SHA
+        required: true
+        type: string
   push:
-    branches: [qa/runner-h1-native-pilot]
+    branches: [qa/h1-native-reconcile-history]
     paths: [.github/workflows/runner_h1_native_pilot.yml]
 
 permissions:
@@ -12,6 +18,10 @@ jobs:
   pilot:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        repetition: [1, 2]
     services:
       postgres:
         image: postgres:17
@@ -24,8 +34,8 @@ jobs:
           --health-cmd "pg_isready -U pilot_admin -d postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      CANDIDATE: 68a2663bf4fdccbcda23f779e36e542d1daaacac
-      CANDIDATE_TREE: e56720c803ac42731275318dff0d0f175a3151c9
+      CANDIDATE: ${{ inputs.candidate || github.sha }}
+      PILOT_REPETITION: ${{ matrix.repetition }}
       DATA_URL: http://172.31.240.1:8000
       SDN_URL: http://127.0.0.1:18080
       PYTHONUNBUFFERED: '1'
@@ -36,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 68a2663bf4fdccbcda23f779e36e542d1daaacac
+          ref: ${{ inputs.candidate || github.sha }}
           path: candidate
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -44,8 +54,8 @@ jobs:
           python-version: '3.11'
       - name: Check source and native datapath
         run: |
+          [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$CANDIDATE_TREE"
           git diff --quiet HEAD --
           git rev-parse HEAD 'HEAD^{tree}'
           sudo apt-get update -qq
@@ -154,7 +164,7 @@ jobs:
       - name: Verify the plan and run H1/M3 live
         run: |
           export PYTHONPATH="$PWD"
-          export PILOT_RUN_ID="ci-h1-m3-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          export PILOT_RUN_ID="ci-h1-m3-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$PILOT_REPETITION"
           printf 'PILOT_RUN_ID=%s\n' "$PILOT_RUN_ID" >> "$GITHUB_ENV"
           .venv-runner/bin/python - <<'PY'
           import os
@@ -271,6 +281,22 @@ jobs:
                   FROM public.snapshots WHERE run_id = %s GROUP BY 1 ORDER BY count DESC
               """, (run_id,))
               summary["snapshot_quality"] = [dict(row) for row in cur]
+              cur.execute("""
+                  SELECT detail FROM public.events WHERE run_id = %s AND event_type = 'CONTROL_TICK'
+                  ORDER BY (detail->>'cutoff')::int
+              """, (run_id,))
+              ticks = [row["detail"] for row in cur]
+              (dst / "control_ticks.json").write_text(json.dumps(ticks, indent=2) + "\n")
+              snapshots_attempted = snapshots_within_budget = 0
+              for tick in ticks:
+                  for stage in tick.get("stages", []):
+                      if stage["name"] == "SNAPSHOT":
+                          snapshots_attempted += 1
+                          snapshots_within_budget += (
+                              tick.get("stage") != "SNAPSHOT" and stage["elapsed_ms"] <= 200
+                          )
+              summary.update(snapshots_attempted=snapshots_attempted,
+                             snapshots_within_200ms=snapshots_within_budget)
           last_stage = run / "launcher_evidence.json"
           evidence = json.loads(last_stage.read_text()) if last_stage.exists() else {}
           probes = json.loads(probes_path.read_text()) if probes_path.exists() else {}
@@ -293,7 +319,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: runner-h1-native-pilot
+          name: runner-h1-native-pilot-${{ matrix.repetition }}
           path: candidate/pilot_evidence/
           if-no-files-found: ignore
           retention-days: 14
@@ -309,7 +335,14 @@ jobs:
           assert evidence.get("delivery_verified"), "PostgreSQL delivery readback missing"
           assert control.get("ready_forecasts", 0) > 0, "No live Forecast READY"
           assert control.get("status") == "VERIFIED", "No live Decision/ApplyResult readback"
-          assert any(result["response"] == "APPLIED" or result["kept"] == 48 for result in results), (
-              "No successful live ApplyResult or verified no-op"
-          )
+          assert any(result["applied"] > 0 for result in results), "No verified route change"
+          summary = json.loads(Path("pilot_evidence/sql_and_launcher_summary.json").read_text())
+          status = json.loads(Path("pilot_evidence/execution_status.json").read_text())
+          assert summary["data_status"] == "ok" and status["execution_status"] == "FINALIZED"
+          assert not any(status.get(key) for key in ("pending_decisions", "pending_apply", "pending_audit",
+                                                     "pending_ml", "network_delivery_pending"))
+          attempted = summary["snapshots_attempted"]
+          assert attempted >= 314, f"Only {attempted}/330 eligible ticks reached Snapshot"
+          on_time = summary["snapshots_within_200ms"]
+          assert on_time * 100 >= 95 * attempted, f"Only {on_time}/{attempted} Snapshot responses within 200 ms"
           PY

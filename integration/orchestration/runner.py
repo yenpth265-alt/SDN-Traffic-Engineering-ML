@@ -383,6 +383,23 @@ class ClosedLoopRunner:
             self.sleep(min(.015, max(0., (stop_at - self.clock()).total_seconds())))
         return None
 
+    @staticmethod
+    def routing_blocked(routing, detail):
+        gate = routing.get("data_sync_gate", {})
+        blocked = (gate.get("optimization_tick_eligible") is not True
+                   or routing.get("in_flight_batch_id") or routing.get("reconcile_required"))
+        if blocked:
+            detail["routing_gate"] = {
+                "state_version": routing.get("state_version"),
+                "in_flight_batch_id": routing.get("in_flight_batch_id"),
+                "reconcile_required": routing.get("reconcile_required"),
+                **{key: gate.get(key) for key in (
+                    "optimization_tick_block_reason", "data_acknowledged_state_version",
+                    "ovs_reconcile_required", "data_reconcile_required", "pending_apply_audit_batches",
+                )},
+            }
+        return bool(blocked)
+
     def _tick(self, cutoff, deadline, detail, stage):
         run = self.run_info
         if cutoff < run["lookback_bins"]:
@@ -394,8 +411,7 @@ class ClosedLoopRunner:
         if stage("RECOVERY", self.recover):
             return {"status": "SKIPPED_IN_FLIGHT"}
         routing = stage("ROUTING_GATE", lambda: self.optimizer.get_routing_state(run_id=run["run_id"]))
-        if (routing.get("data_sync_gate", {}).get("optimization_tick_eligible") is not True
-                or routing.get("in_flight_batch_id") or routing.get("reconcile_required")):
+        if self.routing_blocked(routing, detail):
             return {"status": "SKIPPED_BACKPRESSURE"}
         origins = {k: run[k] for k in ("run_started_at_utc", "traffic_started_at_utc", "measurement_started_at_utc")}
         origins.update(warmup_s=run["warmup_s"], delta_s=1)
@@ -459,8 +475,7 @@ class ClosedLoopRunner:
         if self.topology is not None:
             verify_ready_rows(ready, run, self.topology, cutoff)
         routing = stage("ROUTING_RECHECK", lambda: self.optimizer.get_routing_state(run_id=run["run_id"]))
-        if (routing.get("data_sync_gate", {}).get("optimization_tick_eligible") is not True
-                or routing.get("in_flight_batch_id") or routing.get("reconcile_required")):
+        if self.routing_blocked(routing, detail):
             return {"status": "SKIPPED_BACKPRESSURE"}
         now = self.clock()
         context = ready_forecast_context(ready, run, snapshot, routing, tick_at_utc=stamp(now))

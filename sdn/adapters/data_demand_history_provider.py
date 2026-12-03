@@ -310,6 +310,15 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
         records_by_key: dict[tuple[str, int], DemandObservationRecord] = {}
         ordered_records: list[DemandObservationRecord] = []
 
+        window_start_bound = cutoff_dt - timedelta(seconds=lookback_L)
+        bin_duration = timedelta(seconds=1)
+        parsed_timestamps: dict[str, datetime] = {}
+
+        def timestamp(value: str) -> datetime:
+            if value not in parsed_timestamps:
+                parsed_timestamps[value] = parse_utc_timestamp(value)
+            return parsed_timestamps[value]
+
         for idx, raw_item in enumerate(parsed):
             if not isinstance(raw_item, Mapping):
                 raise self._record_failure(
@@ -350,9 +359,8 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
                 )
 
             # Causal & window-bound defense-in-depth: reject future, stale, or non-1s rows
-            w_start_dt = parse_utc_timestamp(rec.window_start_utc)
-            w_end_dt = parse_utc_timestamp(rec.window_end_utc)
-            window_start_bound = cutoff_dt - timedelta(seconds=int(lookback_L))
+            w_start_dt = timestamp(rec.window_start_utc)
+            w_end_dt = timestamp(rec.window_end_utc)
             if w_end_dt > cutoff_dt:
                 raise self._record_failure(
                     run_id,
@@ -369,7 +377,7 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
                     f"has window_start_utc={rec.window_start_utc} < window_start_bound={format_utc_timestamp(window_start_bound)}.",
                     http_status=200,
                 )
-            if w_end_dt - w_start_dt != timedelta(seconds=1):
+            if w_end_dt - w_start_dt != bin_duration:
                 raise self._record_failure(
                     run_id,
                     "DATA_INVALID_BIN_DURATION",
@@ -377,7 +385,7 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
                     f"does not have 1-second duration ({rec.window_start_utc}..{rec.window_end_utc}).",
                     http_status=200,
                 )
-            if rec.released_at_utc is not None and parse_utc_timestamp(rec.released_at_utc) > as_of_dt:
+            if rec.released_at_utc is not None and timestamp(rec.released_at_utc) > as_of_dt:
                 raise self._record_failure(
                     run_id,
                     "DATA_CAUSALITY_VIOLATION",
@@ -385,7 +393,7 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
                     f"has released_at_utc={rec.released_at_utc} > as_of={norm_as_of}.",
                     http_status=200,
                 )
-            if rec.available_at_utc is not None and parse_utc_timestamp(rec.available_at_utc) > as_of_dt:
+            if rec.available_at_utc is not None and timestamp(rec.available_at_utc) > as_of_dt:
                 raise self._record_failure(
                     run_id,
                     "DATA_CAUSALITY_VIOLATION",

@@ -42,6 +42,7 @@ from sdn.flow_management.rule_installer import BootstrapInstallReport, RuleInsta
 from sdn.flow_management.ryu_openflow_driver import RyuDriverConfig, RyuOpenFlowDriver
 from sdn.flow_management.switch_driver import SwitchDriverError, SwitchPhaseTag
 from sdn.route_verification.rule_verifier import RuleVerifier, RuleVerifierConfig
+from sdn.schemas.apply_models import ApplyResponse
 from sdn.schemas.state_models import (
     RoutingHistoryInterval,
     RoutingStateSnapshot,
@@ -499,7 +500,9 @@ class S0ControllerOrchestrator:
         if self._idempotency_store is not None and hasattr(self._idempotency_store, "close"):
             self._idempotency_store.close()
 
-    def build_northbound_http_app(self) -> Any:
+    def build_northbound_http_app(
+        self, *, reconcile_after_apply: Optional[Callable[[ApplyResponse], None]] = None
+    ) -> Any:
         """Build the `SDNNorthboundHTTPApp` WSGI callable wired to this orchestrator."""
         from sdn.adapters.http_control_api import (
             HTTPDemandReleaseProvider,
@@ -557,6 +560,7 @@ class S0ControllerOrchestrator:
                 default_run_id=self._config.run_id,
             ),
             health_provider=_health_extra,
+            reconcile_after_apply=reconcile_after_apply,
         )
 
     @property
@@ -1652,7 +1656,9 @@ if _set_ev_cls is not None and _ofp_event is not None:
             self.northbound_app = None
             self._northbound_thread = None
             if self.orchestrator._config.northbound_enable:
-                self.northbound_app = self.orchestrator.build_northbound_http_app()
+                self.northbound_app = self.orchestrator.build_northbound_http_app(
+                    reconcile_after_apply=self._reconcile_after_apply,
+                )
                 self._northbound_thread = _hub.spawn(self._serve_northbound_http)
             self.orchestrator.start_background_workers(spawn_fn=_hub.spawn)
 
@@ -1680,16 +1686,30 @@ if _set_ev_cls is not None and _ofp_event is not None:
                 self._bootstrap_started = True
                 # Spawn in background greenlet so OF receive loop is NEVER blocked!
                 _hub.spawn(self._run_bootstrap)
-            elif all_ready and self._bootstrap_started and not self._reconcile_loop_running:
-                self._reconcile_loop_running = True
-                _hub.spawn(self._reconcile_until_verified)
+            elif all_ready and self._bootstrap_started:
+                self._schedule_reconcile()
 
         def _run_bootstrap(self) -> None:
             report = self.orchestrator.bootstrap_and_verify()
             self.logger.info("S0 Bootstrap Report: %s", report)
-            if report.reconcile_required and not self._reconcile_loop_running:
-                self._reconcile_loop_running = True
-                _hub.spawn(self._reconcile_until_verified)
+            if report.reconcile_required:
+                self._schedule_reconcile()
+
+        def _reconcile_after_apply(self, response: ApplyResponse) -> None:
+            if not self.orchestrator.state_manager.is_reconcile_required(response.run_id):
+                return
+            self.logger.warning(
+                "OVS reconciliation requested after batch %s (status=%s, state_version=%s, flows=%s)",
+                response.decision_batch_id, response.status.value, response.state_version,
+                [(r.flow_group_id, r.status.value, r.reason) for r in response.results],
+            )
+            self._schedule_reconcile()
+
+        def _schedule_reconcile(self) -> None:
+            if self._reconcile_loop_running:
+                return
+            self._reconcile_loop_running = True
+            _hub.spawn(self._reconcile_until_verified)
 
         def _reconcile_until_verified(self) -> None:
             poll_s = max(0.5, float(self.orchestrator._config.reconcile_poll_interval_s))
@@ -1705,6 +1725,10 @@ if _set_ev_cls is not None and _ofp_event is not None:
                     _hub.sleep(poll_s)
                     if not self.orchestrator.driver.all_expected_switches_connected:
                         continue
+                    if not self.orchestrator.state_manager.is_reconcile_required(
+                        self.orchestrator._config.run_id
+                    ):
+                        break
                     attempts += 1
                     snap = self.orchestrator.verify_or_reconcile_after_traffic()
                     if snap is not None and not snap.reconcile_required:

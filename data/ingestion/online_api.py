@@ -1,6 +1,8 @@
 import hmac
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta
+import json
+from time import perf_counter
 from hashlib import sha256
 from typing import Annotated, Literal
 
@@ -186,7 +188,17 @@ def history(run_id: str, cutoff: str, as_of: str, lookback: Annotated[int, Query
         return store.demand_history(cursor, run_id, cutoff_at, as_of_at, lookback,
                                     measurement_origin=measurement_origin)
 
-    return db_call(lookup, run_id)
+    started = perf_counter()
+    # The explicit as_of and a single SELECT bound the committed observations.
+    # Taking the run's ingest lock here serializes this read behind demand writes.
+    rows = db_call(lookup, run_id, lock=False)
+    read_ms = (perf_counter() - started) * 1000
+    started = perf_counter()
+    body = json.dumps(rows, default=datetime.isoformat, ensure_ascii=False,
+                      allow_nan=False, separators=(",", ":"))
+    encode_ms = (perf_counter() - started) * 1000
+    return Response(body, media_type="application/json",
+                    headers={"Server-Timing": f"history_read;dur={read_ms:.3f}, json_encode;dur={encode_ms:.3f}"})
 
 
 # Provisional management and audit endpoints; contracts are documented separately.

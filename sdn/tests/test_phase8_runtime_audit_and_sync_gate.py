@@ -211,6 +211,13 @@ def test_p8_runtime_b1_b4_causal_order_and_sync_gate_lifecycle(tmp_path: Path) -
     topo, sm, dh, pub, app, snap, now = _setup_runtime(
         tmp_path, run_id, sender_fn=_sender, decision_lookup_fn=_lookup
     )
+    reconcile_notifications = []
+
+    def after_apply(response):
+        gate = pub.sync_gate_status(run_id, current_state_version=response.state_version, ovs_verified=True)
+        reconcile_notifications.append((response.decision_batch_id, gate["apply_audit_pending"]))
+
+    app._reconcile_after_apply = after_apply
     orig_rs = sm.get_routing_state(run_id)
     orig_104_last_change = next(e.last_successful_change_at for e in orig_rs.routing_state if e.flow_group_id == "0x104")
 
@@ -232,6 +239,7 @@ def test_p8_runtime_b1_b4_causal_order_and_sync_gate_lifecycle(tmp_path: Path) -
     code, body = _wsgi_call(app, "POST", "/apply", body=req_b1)
     assert code == 200
     assert body["apply_response"]["status"] == "APPLIED"
+    assert reconcile_notifications == [("batch_b1", True)]
     new_sv = body["apply_response"]["state_version"]
     assert new_sv == orig_rs.state_version + 1
 

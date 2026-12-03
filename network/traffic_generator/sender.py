@@ -141,17 +141,37 @@ class DemandOutbox:
         os.replace(tmp_path, self.path)
 
     def add_if_missing(self, payload: dict) -> None:
-        eid = payload["event_id"]
-        if eid in self._pending and self._pending[eid] != payload:
-            raise ValueError(f"Demand event ID reused with different content: {eid}")
-        if eid not in self._pending:
-            self._pending[eid] = json.loads(json.dumps(payload))
-            self._rewrite()
+        self.add_batch([payload])
+
+    def add_batch(self, payloads: list[dict]) -> None:
+        pending = self._pending.copy()
+        for payload in payloads:
+            eid = payload["event_id"]
+            if eid in pending and pending[eid] != payload:
+                raise ValueError(f"Demand event ID reused with different content: {eid}")
+            if eid not in pending:
+                pending[eid] = json.loads(json.dumps(payload))
+        self._replace_pending(pending)
 
     def ack(self, event_id: str) -> None:
-        if event_id in self._pending:
-            del self._pending[event_id]
+        self.ack_batch([event_id])
+
+    def ack_batch(self, event_ids: list[str]) -> None:
+        pending = self._pending.copy()
+        for event_id in event_ids:
+            pending.pop(event_id, None)
+        self._replace_pending(pending)
+
+    def _replace_pending(self, pending: dict) -> None:
+        if pending == self._pending:
+            return
+        previous = self._pending
+        self._pending = pending
+        try:
             self._rewrite()
+        except BaseException:
+            self._pending = previous
+            raise
 
     def items(self) -> list[dict]:
         return list(self._pending.values())
@@ -287,6 +307,25 @@ def _send_or_queue_event(
         )
 
 
+def _send_bin_batch(events, outbox, release_fp, url, *, api_key, timeout):
+    """One transaction per host/bin. A lost ACK leaves exact events for replay."""
+    for event in events:
+        release_fp.write(json.dumps(event, separators=(",", ":")) + "\n")
+    release_fp.flush()
+    outbox.add_batch(events)
+    body = json.dumps(events, separators=(",", ":")).encode("utf-8")
+    outcome, status, detail = _post_demand_once(url, body, api_key=api_key, timeout=timeout)
+    if outcome == "acked":
+        try:
+            inserted = json.loads(detail)["inserted"]
+        except (ValueError, TypeError, KeyError):
+            inserted = None
+        if type(inserted) is int and 0 <= inserted <= len(events):
+            outbox.ack_batch([event["event_id"] for event in events])
+            return
+    print(f"[!] Bin {events[0]['bin_index']} demand batch pending (HTTP {status})", file=sys.stderr)
+
+
 def flush_outbox(
     outbox: DemandOutbox,
     release_url: str | None,
@@ -347,6 +386,7 @@ def main():
         sys.exit(f"payload-size must be >= {HEADER.size}")
 
     man = load_manifest(args.manifest)
+    batch_release = bool(args.release_url and man.get("execution_mode") == "integration")
     schedule_id = args.schedule_id or man.get("schedule_id")
     api_key = args.api_key or os.environ.get("DATA_API_KEY")
 
@@ -474,6 +514,7 @@ def main():
             win_start_utc = _to_rfc3339_utc(sec_start)
             win_end_utc = _to_rfc3339_utc(win_end_ts)
 
+            demand_batch = []
             for fg in state:
                 raw_req = sched.get((t, fg))
                 req_val = float(round(raw_req, 6)) if raw_req is not None else None
@@ -497,16 +538,23 @@ def main():
                     requested_mbps=req_val,
                     missing_reason=args.missing_reason,
                 )
-                _send_or_queue_event(
-                    release_event,
-                    outbox,
-                    release_fp=frel,
-                    release_url=args.release_url,
-                    api_key=api_key,
-                    timeout=args.release_timeout,
-                    max_retries=args.release_retries,
-                    backoff_base=args.release_backoff,
-                )
+                if batch_release:
+                    demand_batch.append(release_event)
+                else:
+                    _send_or_queue_event(
+                        release_event,
+                        outbox,
+                        release_fp=frel,
+                        release_url=args.release_url,
+                        api_key=api_key,
+                        timeout=args.release_timeout,
+                        max_retries=args.release_retries,
+                        backoff_base=args.release_backoff,
+                    )
+
+            if demand_batch:
+                _send_bin_batch(demand_batch, outbox, frel, args.release_url,
+                                api_key=api_key, timeout=args.release_timeout)
 
             fr.flush()
             fs.flush()

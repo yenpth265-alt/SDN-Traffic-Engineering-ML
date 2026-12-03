@@ -1016,6 +1016,10 @@ class SDNNorthboundHTTPApp:
         if isinstance(lookback_L, bool) or not isinstance(lookback_L, int) or lookback_L <= 0:
             raise ContractSerializationError("Field 'lookback_L' must be a positive integer.")
 
+        response_format = body.get("response_format", "full")
+        if response_format not in ("full", "summary"):
+            raise ContractSerializationError("Field 'response_format' must be 'full' or 'summary'.")
+
         snap_as_of = body.get("snapshot_as_of_utc")
         if snap_as_of is not None:
             snap_as_of = validate_rfc3339_utc_timestamp(snap_as_of, "snapshot_as_of_utc", normalize=True)
@@ -1086,6 +1090,18 @@ class SDNNorthboundHTTPApp:
         if self._data_publisher is not None:
             self._data_publisher.publish_snapshot(snap, deliver_now=False, already_validated=True)
         t_enqueued = time.monotonic()
+        if response_format == "summary":
+            summary = {key: getattr(snap, key) for key in (
+                "run_id", "snapshot_id", "state_version", "config_hash", "config_version",
+                "topology_hash", "topology_version", "cutoff_offset_s", "lookback_L",
+                "history_cutoff_utc", "snapshot_as_of_utc", "flow_group_ids",
+                "expected_bin_count", "valid_bin_count",
+            )}
+            summary["quality_status"] = snap.quality_status.value
+            response = self._json_response(start_response, "200 OK", summary)
+        else:
+            response = self._json_response(start_response, "200 OK", snap.to_dict())
+        t_response = time.monotonic()
         if hasattr(self, "_snapshot_timings"):
             self._snapshot_timings.append(
                 {
@@ -1094,10 +1110,11 @@ class SDNNorthboundHTTPApp:
                     "create_ms": round((t_created - t_entry) * 1000.0, 3),
                     "register_ms": round((t_registered - t_created) * 1000.0, 3),
                     "enqueue_ms": round((t_enqueued - t_registered) * 1000.0, 3),
-                    "total_ms": round((t_enqueued - t_entry) * 1000.0, 3),
+                    "response_ms": round((t_response - t_enqueued) * 1000.0, 3),
+                    "total_ms": round((t_response - t_entry) * 1000.0, 3),
                 }
             )
-        return self._json_response(start_response, "200 OK", snap.to_dict())
+        return response
 
     def _handle_apply_status(
         self,

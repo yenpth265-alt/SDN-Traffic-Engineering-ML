@@ -24,8 +24,8 @@ jobs:
           --health-cmd "pg_isready -U pilot_admin -d postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      CANDIDATE: 68a2663bf4fdccbcda23f779e36e542d1daaacac
-      CANDIDATE_TREE: e56720c803ac42731275318dff0d0f175a3151c9
+      CANDIDATE: a51d753b91683cc01f9e98da59485e0fd0a76587
+      CANDIDATE_TREE: 4f33f1c88cf034fdc5ca815553740cc9e04bc3fd
       DATA_URL: http://172.31.240.1:8000
       SDN_URL: http://127.0.0.1:18080
       PYTHONUNBUFFERED: '1'
@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 68a2663bf4fdccbcda23f779e36e542d1daaacac
+          ref: a51d753b91683cc01f9e98da59485e0fd0a76587
           path: candidate
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -173,11 +173,12 @@ jobs:
           assert plan["git_commit"] == os.environ["CANDIDATE"]
           assert plan["schedule_sha256"] == "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a"
           runtime = validate_plan(Path.cwd(), plan)
+          assert runtime["http_timeout_s"] == 0.2 and plan["horizon_bins"] == 1
           required_env(os.environ)
           verify_database(plan)
           approval = {k: plan[k] for k in ("git_commit", "run_id", "config_hash", "profile")}
           approval.update(gate="G2_PILOT_AUTHORIZED",
-                          approval_ref="User approved the Runner Snapshot fix and its H1/M3 validation on 2026-12-03. Candidate SHA and run context are pinned by this job.")
+                          approval_ref="QA request on 2026-12-03 to run H1/M3 on the exact integrated SHA from PR #27. The plan binds SHA, run ID, profile and config hash.")
           approved(plan, approval)
           write_new(Path(runtime["state_dir"]).parent / "qa_approval.json", approval)
           print("DB_PLAN_READBACK_PASS", plan["run_id"], plan["config_hash"])
@@ -205,6 +206,29 @@ jobs:
                   groups = [dict(row) for row in cur]
                   if sum(row["count"] for row in groups) >= 12:
                       print("LIVE_CONTROL_STAGE_SAMPLE", json.dumps(groups))
+                      if any(row["status"] == "SKIPPED_BACKPRESSURE" and row["stage"] == "ROUTING_GATE"
+                             for row in groups):
+                          from urllib.parse import urlencode
+                          from integration.orchestration.runner import JsonHTTP
+                          try:
+                              http = JsonHTTP(os.environ["SDN_URL"], {
+                                  "X-SDN-Token": os.environ["SDN_NORTHBOUND_TOKEN"]}, .2)
+                              state = http("GET", "/routing-state?" + urlencode({"run_id": run_id}))
+                              gate = state.get("data_sync_gate", {})
+                              reason = gate.get("optimization_tick_block_reason")
+                              print("ROUTING_GATE_READBACK", json.dumps({
+                                  "reason_code": reason.split(":", 1)[0] if reason else None,
+                                  "ovs_reconcile_required": gate.get("ovs_reconcile_required"),
+                                  "data_reconcile_required": gate.get("data_reconcile_required"),
+                                  "current_state_version": gate.get("current_state_version"),
+                                  "data_acknowledged_state_version": gate.get("data_acknowledged_state_version"),
+                                  "routing_sync_pending": gate.get("routing_sync_pending"),
+                                  "apply_audit_pending": gate.get("apply_audit_pending"),
+                                  "dependency_healthy": gate.get("dependency_healthy"),
+                                  "in_flight": bool(state.get("in_flight_batch_id")),
+                              }))
+                          except (OSError, ValueError) as error:
+                              print("ROUTING_GATE_READBACK_FAILED", type(error).__name__)
                       break
               time.sleep(3)
           PY

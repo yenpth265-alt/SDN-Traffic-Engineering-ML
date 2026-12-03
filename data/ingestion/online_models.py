@@ -123,6 +123,10 @@ class Routing(Message):
     state_version: Count
     published_at_utc: UTC
     rows: Annotated[list[Route], Field(min_length=1, max_length=4096)]
+    reconciled_from_state_version: Count | None = Field(
+        default=None,
+        description="Previous routing version whose reconciliation SDN completed with all routes verified.",
+    )
 
 
 class SnapshotHistoryRow(Message):

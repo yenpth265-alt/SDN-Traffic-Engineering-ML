@@ -296,8 +296,12 @@ def closed_loop_lab(tmp_path, *, late_snapshot=False, gate_closes=False):
         return {"status":"READY", **batch}
     def routing(**kwargs):
         calls.append("routing")
+        blocked = gate_closes and calls.count("routing") > 1
         return {"run_id":"run","state_version":1,"data_sync_gate":{
-            "optimization_tick_eligible": not (gate_closes and calls.count("routing") > 1)}}
+            "optimization_tick_eligible": not blocked,
+            "optimization_tick_block_reason": "OVS_NOT_VERIFIED" if blocked else None,
+            "data_acknowledged_state_version": 1,
+            "ovs_reconcile_required": blocked}}
     def execute(**kwargs):
         calls.append("decision_apply")
         assert kwargs["tick_id"] == "1"
@@ -375,6 +379,10 @@ def test_gate_rechecked_after_ready_no_decision_when_closed(tmp_path):
     lab, calls = closed_loop_lab(tmp_path, gate_closes=True)
     assert lab.runner.tick(1)["status"] == "SKIPPED_BACKPRESSURE"
     assert calls == ["routing", "snapshot", "snapshot_ack", "forecast", "ready", "routing"]
+    gate = lab.audit.outcomes()[0]["routing_gate"]
+    assert gate["optimization_tick_block_reason"] == "OVS_NOT_VERIFIED"
+    assert gate["state_version"] == gate["data_acknowledged_state_version"] == 1
+    assert gate["ovs_reconcile_required"] is True
 
 
 def test_explicit_reconciliation_does_not_upgrade_failed_run(tmp_path):

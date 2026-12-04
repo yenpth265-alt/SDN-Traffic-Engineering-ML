@@ -335,6 +335,35 @@ def test_closed_loop_orders_ready_decision_apply_and_data_ack(tmp_path):
     assert tick["data_ack"] == "VERIFIED" and tick["apply_status"] == "APPLIED"
 
 
+@pytest.mark.parametrize("committed", [True, False])
+def test_snapshot_ack_is_measured_and_bounded_before_forecast(tmp_path, committed):
+    lab, calls = closed_loop_lab(tmp_path)
+    budgets = []
+
+    def read_ack(method, path, *, timeout_s):
+        assert path.endswith("/snapshots/snap")
+        budgets.append(timeout_s)
+        lab.sleep(min(.03, timeout_s))
+        if len(budgets) == 1 or not committed:
+            raise HTTPError("http://local", 404, "not committed", {}, None)
+
+    lab.runner.snapshot_ack_reader = read_ack
+    result = lab.runner.tick(1)
+    tick = lab.audit.outcomes()[0]
+    assert budgets == sorted(budgets, reverse=True)
+    assert all(0 < budget <= .2 for budget in budgets)
+    assert tick["snapshot_ack"]["attempts"] == len(budgets)
+    assert tick["snapshot_ack"]["http_ms"] > 0
+    if committed:
+        assert result["status"] == "APPLY_REQUESTED"
+        assert tick["snapshot_ack"]["not_found"] == 1
+        assert tick["optimization_remaining_ms"] < 1000
+    else:
+        assert result["status"] == "SKIPPED_TIMEOUT"
+        assert tick["stage"] == "SNAPSHOT_DATA_ACK"
+        assert "forecast" not in calls
+
+
 def test_snapshot_uses_the_causal_as_of_from_readiness(tmp_path):
     lab, calls = closed_loop_lab(tmp_path)
     original_sdn = lab.runner.sdn

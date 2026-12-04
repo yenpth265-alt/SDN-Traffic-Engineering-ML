@@ -25,9 +25,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+import pytest
+
 from sdn.adapters.data_api_v1_adapter import map_snapshot_to_data_v1
 from sdn.adapters.data_demand_history_provider import (
     DataAPIDemandHistoryProvider,
+    DataDemandHistoryError,
     DataDemandHistoryConfig,
 )
 from sdn.controller.state_manager import StateManager, format_utc_timestamp
@@ -47,6 +50,43 @@ from sdn.schemas.snapshot_models import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BUNDLE_PATH = REPO_ROOT / "configs" / "network" / "topology_bundle.json"
 CSV_DIR = REPO_ROOT / "configs" / "network"
+
+
+def test_cached_history_row_is_reused_but_still_checked_against_as_of() -> None:
+    cutoff = "2026-11-27T12:01:30Z"
+    available = "2026-11-27T12:01:30.050Z"
+    row = {
+        "run_id": "run_cache",
+        "flow_group_id": "0x103",
+        "bin_index": 29,
+        "window_start_utc": "2026-11-27T12:01:29Z",
+        "window_end_utc": cutoff,
+        "requested_mbps": 1,
+        "released_at_utc": cutoff,
+        "available_at_utc": available,
+        "valid": True,
+    }
+    provider = DataAPIDemandHistoryProvider(
+        DataDemandHistoryConfig(endpoint_base_url="http://data.local:8000"),
+        http_get_fn=lambda *_: (200, json.dumps([row])),
+    )
+
+    def fetch(as_of):
+        return provider.fetch_demand_history(
+            "run_cache", history_cutoff_utc=cutoff, snapshot_as_of_utc=as_of, lookback_L=30
+        )
+
+    first, = fetch(available)
+    second, = fetch("2026-11-27T12:01:30.100Z")
+    assert second is first
+    with pytest.raises(DataDemandHistoryError, match="available_at_utc"):
+        fetch(cutoff)
+    assert provider.get_observations("run_cache") == ()
+    restored, = fetch(available)
+    assert restored == first and restored is not first
+    row["requested_mbps"] = True
+    with pytest.raises(DataDemandHistoryError, match="contract validation"):
+        fetch(available)
 
 
 def test_cf21_ml_l30_snapshot_48x30_1440_genuine_observations_and_hashes() -> None:

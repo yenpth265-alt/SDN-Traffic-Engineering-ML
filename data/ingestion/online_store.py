@@ -409,8 +409,11 @@ def ingest_snapshot(cursor, run, message, raw, digest):
     if supplied_known_route_history != known_route_history:
         raise Conflict("Snapshot routing_history differs from Data's verified history as of snapshot time")
 
-    expected_bins = set(range(snapshot.cutoff_offset_s - snapshot.lookback_L,
-                              snapshot.cutoff_offset_s))
+    expected_windows = {
+        bin_index: (origin + timedelta(seconds=bin_index),
+                    origin + timedelta(seconds=bin_index + snapshot.delta_s))
+        for bin_index in range(snapshot.cutoff_offset_s - snapshot.lookback_L, snapshot.cutoff_offset_s)
+    }
     observed = {(row["flow_group_id"], row["bin_index"]): row for row in demand_history(
         cursor, snapshot.run_id, snapshot.history_cutoff_utc, snapshot.snapshot_as_of_utc,
         snapshot.lookback_L, measurement_origin=origin)}
@@ -418,7 +421,7 @@ def ingest_snapshot(cursor, run, message, raw, digest):
     if len(supplied) != len(snapshot.history):
         raise Conflict("Snapshot history contains duplicate flow/bin rows")
     for key, row in supplied.items():
-        if key[0] not in groups or key[1] not in expected_bins:
+        if key[0] not in groups or key[1] not in expected_windows:
             raise Conflict("Snapshot history contains a flow/bin outside its declared window")
         evidence = observed.get(key)
         if evidence is None:
@@ -430,9 +433,7 @@ def ingest_snapshot(cursor, run, message, raw, digest):
         elif any((getattr(row, field) != evidence[field]) for field in (
                 "requested_mbps", "released_at_utc", "available_at_utc", "valid", "reason", "release_record_id")):
             raise Conflict("Snapshot modifies stored demand evidence")
-        expected_window_start = origin + timedelta(seconds=row.bin_index)
-        if (row.window_start_utc != expected_window_start
-                or row.window_end_utc != expected_window_start + timedelta(seconds=snapshot.delta_s)):
+        if (row.window_start_utc, row.window_end_utc) != expected_windows[row.bin_index]:
             raise ValueError("Snapshot history windows do not match measurement-relative bins")
 
     expected_count = len(groups) * snapshot.lookback_L
@@ -441,7 +442,7 @@ def ingest_snapshot(cursor, run, message, raw, digest):
         raise ValueError("Snapshot history counts do not match its rows and lookback")
     if snapshot.quality_status == "VALID":
         if (len(supplied) != expected_count or set(supplied) != {
-                (group, bin_index) for group in groups for bin_index in expected_bins}
+                (group, bin_index) for group in groups for bin_index in expected_windows}
                 or valid_count != expected_count or snapshot.missing_groups
                 or unknown_groups or any(row.verification_status != "VERIFIED"
                                          for row in snapshot.routing_state)):

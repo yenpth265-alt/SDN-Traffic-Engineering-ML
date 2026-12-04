@@ -1117,6 +1117,22 @@ class SDNNorthboundHTTPApp:
                     "total_ms": round((t_response - t_entry) * 1000.0, 3),
                 }
             )
+
+        total_ms = (t_response - t_entry) * 1000.0
+        if total_ms >= 150.0:
+            logging.getLogger(__name__).warning(
+                "SNAPSHOT_TIMING run_id=%s cutoff=%s snapshot_id=%s "
+                "create_ms=%.3f register_ms=%.3f enqueue_ms=%.3f "
+                "response_ms=%.3f total_ms=%.3f",
+                run_id,
+                cutoff,
+                snap.snapshot_id,
+                (t_created - t_entry) * 1000.0,
+                (t_registered - t_created) * 1000.0,
+                (t_enqueued - t_registered) * 1000.0,
+                (t_response - t_enqueued) * 1000.0,
+                total_ms,
+            )
         return response
 
     def _handle_apply_status(

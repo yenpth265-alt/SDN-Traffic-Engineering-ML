@@ -17,6 +17,7 @@ Package 2b — Snapshot Pipeline Optimization Correctness & Exact-Byte Equivalen
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import io
 import json
@@ -27,6 +28,7 @@ from typing import Any
 
 import pytest
 
+from data.ingestion.online_models import Routing
 from sdn.adapters.data_api_v1_adapter import (
     compute_bytes_sha256,
     compute_sdn_v14_content_hash,
@@ -249,6 +251,42 @@ def test_p2b_06_concurrent_snapshot_requests_no_corruption_or_duplicate_delivery
         assert all(v == 1 for v in sent.values())
     finally:
         pub.stop_worker()
+
+
+def test_routing_publisher_sends_verified_reconciliation_version(tmp_path: Path) -> None:
+    t0 = datetime(2026, 11, 30, 14, 30, 0, tzinfo=timezone.utc)
+    run_id = "run_route_reconcile"
+    _, sm, _, _, _, _, _, _ = _setup_env(run_id, t0)
+    initial = replace(sm.get_routing_state(run_id), state_version=6)
+    reconciled = replace(initial, state_version=7)
+    received = []
+
+    def send(url, payload, headers, timeout_s):
+        received.append(Routing.model_validate(payload))
+        return 200, '{"inserted":1}'
+
+    publisher = DataEventPublisher(
+        DataPublisherConfig(
+            endpoint_base_url="http://127.0.0.1:18000",
+            outbox_dir=tmp_path / "outbox",
+            api_mode="data_v1",
+            api_key="test",
+            auto_flush=False,
+        ),
+        sender_fn=send,
+    )
+    publisher.publish_routing_state(initial, published_at_utc=format_utc_timestamp(t0), deliver_now=True)
+    publisher.publish_routing_state(
+        reconciled,
+        published_at_utc=format_utc_timestamp(t0 + timedelta(seconds=1)),
+        reconciled_from_state_version=6,
+        deliver_now=True,
+    )
+    assert [batch.state_version for batch in received] == [6, 7]
+    assert received[0].reconciled_from_state_version is None
+    assert received[1].reconciled_from_state_version == 6
+    assert received[0].rows == received[1].rows
+    assert all(row.verification_status == "VERIFIED" for row in received[1].rows)
 
 
 def test_p2b_07_data_outage_retains_prebuilt_wire_and_recovers(tmp_path: Path) -> None:

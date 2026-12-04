@@ -763,6 +763,7 @@ class DataEventPublisher:
         deliver_now: bool = False,
         published_at_utc: Optional[str] = None,
         depends_on_dedup_key: Optional[str] = None,
+        reconciled_from_state_version: Optional[int] = None,
     ) -> PublishResult:
         if hasattr(routing_state, "validate_contract"):
             routing_state.validate_contract()  # type: ignore[attr-defined]
@@ -770,6 +771,8 @@ class DataEventPublisher:
             mapped = map_routing_state_to_data_v1(
                 routing_state, published_at_utc=published_at_utc
             )
+            if reconciled_from_state_version is not None:
+                mapped["reconciled_from_state_version"] = reconciled_from_state_version
             return self._enqueue(
                 dedup_key=f"routing_state:{routing_state.run_id}:v{routing_state.state_version}",
                 event_type="RoutingStateSnapshot",

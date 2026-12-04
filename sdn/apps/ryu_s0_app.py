@@ -1501,6 +1501,7 @@ class S0ControllerOrchestrator:
                     return None
                 evidences[fid] = refreshed_ev
 
+            previous_version = self._state_manager.get_routing_state(self._config.run_id).state_version
             snap = self._state_manager.reconcile_run_state(
                 run_id=self._config.run_id,
                 verified_evidences=evidences,
@@ -1510,7 +1511,13 @@ class S0ControllerOrchestrator:
             with self._lock:
                 self._readiness_state = S0ReadinessState.VERIFIED
                 self._bootstrapped = True
-            self._publish_routing_state_to_data(snap, evidences=evidences, published_at_utc=ts)
+            if snap.state_version > previous_version:
+                self._publish_routing_state_to_data(
+                    snap,
+                    evidences=evidences,
+                    published_at_utc=ts,
+                    reconciled_from_state_version=previous_version,
+                )
             return snap
 
     def _publish_routing_state_to_data(
@@ -1519,6 +1526,7 @@ class S0ControllerOrchestrator:
         *,
         evidences: Optional[Mapping[str, VerificationEvidence]] = None,
         published_at_utc: Optional[str] = None,
+        reconciled_from_state_version: Optional[int] = None,
     ) -> None:
         """
         Publish `RoutingState` (initial pending v1 UNKNOWN or verified v1/v2+ VERIFIED)
@@ -1540,6 +1548,7 @@ class S0ControllerOrchestrator:
                 deliver_now=True,
                 published_at_utc=published_at_utc,
                 depends_on_dedup_key=dep_key,
+                reconciled_from_state_version=reconciled_from_state_version,
             )
             if not routing_snap.reconcile_required and routing_snap.routing_state_complete:
                 intervals = self._state_manager.get_routing_history(routing_snap.run_id)

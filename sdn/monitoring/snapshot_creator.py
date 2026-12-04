@@ -185,8 +185,8 @@ class MockReleasedDemandProvider:
 
             w_start_utc = format_utc_timestamp(w_start_dt)
             w_end_utc = format_utc_timestamp(w_end_dt)
-            rel_utc = format_utc_timestamp(rel_dt)
-            avail_utc = format_utc_timestamp(avail_dt)
+            rel_utc = format_observation_timestamp(rel_dt)
+            avail_utc = format_observation_timestamp(avail_dt)
 
             for idx, fid in enumerate(flow_group_ids):
                 val = (
@@ -598,10 +598,27 @@ class SnapshotCreator:
         canonical_flow_ids = tuple(fg.flow_group_id for fg in all_flows)
         canonical_flow_set = frozenset(canonical_flow_ids)
         required_bins = tuple(range(start_bin, cutoff_bin))
+        window_boundaries = [
+            meas_start_dt + timedelta(seconds=k * delta_s)
+            for k in range(start_bin, cutoff_bin + 1)
+        ]
+        window_labels = [format_utc_timestamp(boundary) for boundary in window_boundaries]
+        parsed_timestamps: dict[str, datetime] = {}
+        formatted_timestamps: dict[datetime, str] = {}
+
+        def parse_observation_timestamp(value: str) -> datetime:
+            if value not in parsed_timestamps:
+                parsed_timestamps[value] = parse_utc_timestamp(value)
+            return parsed_timestamps[value]
+
+        def format_observation_timestamp(value: datetime) -> str:
+            if value not in formatted_timestamps:
+                formatted_timestamps[value] = format_utc_timestamp(value)
+            return formatted_timestamps[value]
 
         # Index candidate observations from provider
         raw_observations = self._demand_provider.get_observations(run_id)
-        indexed_obs: dict[tuple[str, int], DemandObservationRecord] = {}
+        indexed_obs: dict[tuple[str, int], tuple[DemandObservationRecord, datetime, datetime]] = {}
         invalid_source_detected = False
 
         for obs in raw_observations:
@@ -612,8 +629,8 @@ class SnapshotCreator:
 
             # Parse observation window timestamps
             try:
-                obs_start_dt = parse_utc_timestamp(obs.window_start_utc)
-                obs_end_dt = parse_utc_timestamp(obs.window_end_utc)
+                obs_start_dt = parse_observation_timestamp(obs.window_start_utc)
+                obs_end_dt = parse_observation_timestamp(obs.window_end_utc)
             except StateValidationError:
                 continue
 
@@ -638,7 +655,7 @@ class SnapshotCreator:
                     )
                 invalid_source_detected = True
 
-            indexed_obs[(obs.flow_group_id, obs.bin_index)] = obs
+            indexed_obs[(obs.flow_group_id, obs.bin_index)] = (obs, obs_start_dt, obs_end_dt)
 
         history_items: list[SnapshotHistoryItem] = []
         missing_flow_set: set[str] = set()
@@ -647,14 +664,14 @@ class SnapshotCreator:
         has_invalid_data_bin = invalid_source_detected
 
         for fid in canonical_flow_ids:
-            for k in required_bins:
-                expected_w_start_dt = meas_start_dt + timedelta(seconds=k * delta_s)
-                expected_w_end_dt = meas_start_dt + timedelta(seconds=(k + 1) * delta_s)
-                expected_w_start_utc = format_utc_timestamp(expected_w_start_dt)
-                expected_w_end_utc = format_utc_timestamp(expected_w_end_dt)
+            for index, k in enumerate(required_bins):
+                expected_w_start_dt = window_boundaries[index]
+                expected_w_end_dt = window_boundaries[index + 1]
+                expected_w_start_utc = window_labels[index]
+                expected_w_end_utc = window_labels[index + 1]
 
-                obs = indexed_obs.get((fid, k))
-                if obs is None:
+                observation = indexed_obs.get((fid, k))
+                if observation is None:
                     missing_flow_set.add(fid)
                     history_items.append(
                         SnapshotHistoryItem(
@@ -672,6 +689,7 @@ class SnapshotCreator:
                     )
                     continue
 
+                obs, obs_w_start_dt, obs_w_end_dt = observation
                 # Check forbidden source on this bin
                 if self._is_forbidden_source(obs.source_kind):
                     has_invalid_data_bin = True
@@ -693,8 +711,6 @@ class SnapshotCreator:
                     continue
 
                 # Verify exact bin window alignment and window_end_utc <= cutoff_dt
-                obs_w_start_dt = parse_utc_timestamp(obs.window_start_utc)
-                obs_w_end_dt = parse_utc_timestamp(obs.window_end_utc)
                 if (
                     obs_w_start_dt != expected_w_start_dt
                     or obs_w_end_dt != expected_w_end_dt
@@ -739,8 +755,8 @@ class SnapshotCreator:
                     continue
 
                 try:
-                    rel_dt = parse_utc_timestamp(obs.released_at_utc)
-                    avail_dt = parse_utc_timestamp(obs.available_at_utc)
+                    rel_dt = parse_observation_timestamp(obs.released_at_utc)
+                    avail_dt = parse_observation_timestamp(obs.available_at_utc)
                 except StateValidationError:
                     has_invalid_data_bin = True
                     missing_flow_set.add(fid)
@@ -770,8 +786,8 @@ class SnapshotCreator:
                             window_start_utc=expected_w_start_utc,
                             window_end_utc=expected_w_end_utc,
                             requested_mbps=None,
-                            released_at_utc=format_utc_timestamp(rel_dt),
-                            available_at_utc=format_utc_timestamp(avail_dt),
+                            released_at_utc=format_observation_timestamp(rel_dt),
+                            available_at_utc=format_observation_timestamp(avail_dt),
                             valid=False,
                             reason=ReasonCode.DATA_MISSING.value,
                             release_record_id=obs.release_record_id,
@@ -789,8 +805,8 @@ class SnapshotCreator:
                             window_start_utc=expected_w_start_utc,
                             window_end_utc=expected_w_end_utc,
                             requested_mbps=None,
-                            released_at_utc=format_utc_timestamp(rel_dt),
-                            available_at_utc=format_utc_timestamp(avail_dt),
+                            released_at_utc=format_observation_timestamp(rel_dt),
+                            available_at_utc=format_observation_timestamp(avail_dt),
                             valid=False,
                             reason=obs.reason or ReasonCode.DATA_MISSING.value,
                             release_record_id=obs.release_record_id,
@@ -808,8 +824,8 @@ class SnapshotCreator:
                             window_start_utc=expected_w_start_utc,
                             window_end_utc=expected_w_end_utc,
                             requested_mbps=None,
-                            released_at_utc=format_utc_timestamp(rel_dt),
-                            available_at_utc=format_utc_timestamp(avail_dt),
+                            released_at_utc=format_observation_timestamp(rel_dt),
+                            available_at_utc=format_observation_timestamp(avail_dt),
                             valid=False,
                             reason=ReasonCode.DATA_INVALID.value,
                             release_record_id=obs.release_record_id,
@@ -832,8 +848,8 @@ class SnapshotCreator:
                             window_start_utc=expected_w_start_utc,
                             window_end_utc=expected_w_end_utc,
                             requested_mbps=None,
-                            released_at_utc=format_utc_timestamp(rel_dt),
-                            available_at_utc=format_utc_timestamp(avail_dt),
+                            released_at_utc=format_observation_timestamp(rel_dt),
+                            available_at_utc=format_observation_timestamp(avail_dt),
                             valid=False,
                             reason=ReasonCode.DATA_INVALID.value,
                             release_record_id=obs.release_record_id,
@@ -849,8 +865,8 @@ class SnapshotCreator:
                         window_start_utc=expected_w_start_utc,
                         window_end_utc=expected_w_end_utc,
                         requested_mbps=val_float,
-                        released_at_utc=format_utc_timestamp(rel_dt),
-                        available_at_utc=format_utc_timestamp(avail_dt),
+                        released_at_utc=format_observation_timestamp(rel_dt),
+                        available_at_utc=format_observation_timestamp(avail_dt),
                         valid=True,
                         reason=None,
                         release_record_id=obs.release_record_id,

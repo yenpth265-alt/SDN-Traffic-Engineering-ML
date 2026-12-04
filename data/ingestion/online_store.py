@@ -191,7 +191,8 @@ def ingest_routing(cursor, run, batch):
     by_id = {row.flow_group_id: row.model_dump() for row in batch.rows}
     if len(by_id) != len(batch.rows) or by_id.keys() != flow_ids(cursor, run):
         raise ValueError("Routing version must cover all flow groups exactly once")
-    payload = batch.model_dump(mode="json", exclude={"rows"})
+    reconciled_from = batch.reconciled_from_state_version
+    payload = batch.model_dump(mode="json", exclude={"rows"}, exclude_none=True)
     payload["rows"] = [row.model_dump(mode="json") for row in sorted(batch.rows, key=lambda row: row.flow_group_id)]
     digest = sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     version = dict(run_id=batch.run_id, state_version=batch.state_version,
@@ -211,8 +212,15 @@ def ingest_routing(cursor, run, batch):
         if batch.state_version != previous["state_version"] + 1 or batch.published_at_utc <= previous["published_at_utc"]:
             raise Conflict("Expected the next routing version and a later publication time")
         old = route_rows(cursor, batch.run_id, previous["state_version"])
-        if old == by_id:
+        if reconciled_from is not None:
+            if reconciled_from != previous["state_version"]:
+                raise Conflict("Reconciliation must reference the previous routing version")
+            if any(row.verification_status != "VERIFIED" for row in batch.rows):
+                raise Conflict("Reconciliation requires all routes to be verified")
+        elif old == by_id:
             raise Conflict("Routing state did not change")
+    elif reconciled_from is not None:
+        raise Conflict("Initial routing version cannot be a reconciliation")
     elif batch.state_version not in (0, 1):
         raise Conflict("Initial routing version must be 0 or 1")
     for group, row in by_id.items():

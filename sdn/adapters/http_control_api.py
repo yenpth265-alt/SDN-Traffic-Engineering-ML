@@ -36,6 +36,7 @@ from enum import Enum
 from typing import Any, Callable, Mapping, Optional, Sequence
 from urllib.parse import parse_qs, quote
 
+from sdn.adapters.data_demand_history_provider import DataAPIDemandHistoryProvider
 from sdn.adapters.data_event_publisher import DataEventPublisher
 from sdn.adapters.sqlite_demand_ledger import (
     DemandPersistenceError,
@@ -1051,14 +1052,20 @@ class SDNNorthboundHTTPApp:
             )
 
         t_entry = time.monotonic()
+        create_timings: dict[str, float] = {}
         try:
             if hasattr(self._demand_provider, "create_snapshot_via_data"):
+                timing_args = (
+                    {"timings": create_timings}
+                    if isinstance(self._demand_provider, DataAPIDemandHistoryProvider) else {}
+                )
                 snap = self._demand_provider.create_snapshot_via_data(
                     self._snapshot_creator,
                     run_id=run_id,
                     cutoff=cutoff,
                     lookback_L=lookback_L,
                     snapshot_as_of_utc=snap_as_of,
+                    **timing_args,
                 )
             else:
                 snap = self._snapshot_creator.create_snapshot(
@@ -1110,6 +1117,7 @@ class SDNNorthboundHTTPApp:
                 {
                     "run_id": snap.run_id,
                     "snapshot_id": snap.snapshot_id,
+                    **{key: round(ms, 3) for key, ms in create_timings.items()},
                     "create_ms": round((t_created - t_entry) * 1000.0, 3),
                     "register_ms": round((t_registered - t_created) * 1000.0, 3),
                     "enqueue_ms": round((t_enqueued - t_registered) * 1000.0, 3),
@@ -1122,12 +1130,14 @@ class SDNNorthboundHTTPApp:
         if total_ms >= 150.0:
             logging.getLogger(__name__).warning(
                 "SNAPSHOT_TIMING run_id=%s cutoff=%s snapshot_id=%s "
-                "create_ms=%.3f register_ms=%.3f enqueue_ms=%.3f "
+                "create_ms=%.3f history_ms=%s build_ms=%s register_ms=%.3f enqueue_ms=%.3f "
                 "response_ms=%.3f total_ms=%.3f",
                 run_id,
                 cutoff,
                 snap.snapshot_id,
                 (t_created - t_entry) * 1000.0,
+                round(create_timings["history_ms"], 3) if "history_ms" in create_timings else None,
+                round(create_timings["build_ms"], 3) if "build_ms" in create_timings else None,
                 (t_registered - t_created) * 1000.0,
                 (t_enqueued - t_registered) * 1000.0,
                 (t_response - t_enqueued) * 1000.0,

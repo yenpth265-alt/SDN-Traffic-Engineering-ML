@@ -33,12 +33,13 @@ from integration.orchestration.ml_delivery import MLReceiptClient, canonical_for
 class JsonHTTP:
     def __init__(self, base_url, headers, timeout_s=1):
         self.base_url, self.headers, self.timeout_s = base_url.rstrip("/"), headers, timeout_s
+        self.opener = urllib.request.build_opener(NoRedirect())
 
     def __call__(self, method, path, body=None, *, timeout_s=None):
         data = None if body is None else json.dumps(body, allow_nan=False).encode()
         request = urllib.request.Request(self.base_url + path, data=data, method=method,
                                          headers={"Content-Type": "application/json", **self.headers})
-        with urllib.request.build_opener(NoRedirect()).open(request, timeout=self.timeout_s if timeout_s is None else min(timeout_s, self.timeout_s)) as reply:
+        with self.opener.open(request, timeout=self.timeout_s if timeout_s is None else min(timeout_s, self.timeout_s)) as reply:
             return None if method == "HEAD" else json.load(reply)
 
 
@@ -239,6 +240,7 @@ class ClosedLoopRunner:
         self.check_processes = lambda: None
         self.topology = None
         self.history_readiness = None
+        self.snapshot_ack_reader = None
         self.monotonic = monotonic
         self.decision_journal = None
         self.ml_receipts = None
@@ -440,19 +442,32 @@ class ClosedLoopRunner:
                         and snapshot.get("expected_bin_count") == expected, "Snapshot history coverage mismatch")
 
         def wait_snapshot():
-            wait_end = self.monotonic() + self.snapshot_wait_s
-            while self.clock() < deadline:
+            wait_started = self.monotonic()
+            path = f"/v1/runs/{self.safe_run_id}/snapshots/{urllib.parse.quote(snapshot_id, safe='')}"
+            method = "HEAD" if self.history_readiness is not None else "GET"
+            ack = {"attempts": 0, "not_found": 0, "http_ms": 0.0}
+            detail["snapshot_ack"] = ack
+            while (remaining := min(self.snapshot_wait_s - (self.monotonic() - wait_started),
+                                    (deadline - self.clock()).total_seconds())) >= .001:
+                started = self.monotonic()
+                ack["attempts"] += 1
                 try:
-                    method = "HEAD" if self.history_readiness is not None else "GET"
-                    self.data(method, f"/v1/runs/{self.safe_run_id}/snapshots/{urllib.parse.quote(snapshot_id, safe='')}")
+                    if self.snapshot_ack_reader is None:
+                        self.data(method, path)
+                    else:
+                        self.snapshot_ack_reader(method, path, timeout_s=remaining)
                     return
                 except urllib.error.HTTPError as exc:
                     if exc.code != 404:
                         raise
-                    if self.monotonic() >= wait_end:
-                        raise TimeoutError("Snapshot ACK wait expired") from exc
-                    self.sleep(min(.01, max(0, wait_end - self.monotonic())))
-            raise TimeoutError("Snapshot deadline expired")
+                    ack["not_found"] += 1
+                finally:
+                    ack["http_ms"] += round((self.monotonic() - started) * 1000, 3)
+                pause = min(.01, self.snapshot_wait_s - (self.monotonic() - wait_started),
+                            (deadline - self.clock()).total_seconds())
+                if pause > 0:
+                    self.sleep(pause)
+            raise TimeoutError("Snapshot ACK wait expired")
 
         stage("SNAPSHOT_DATA_ACK", wait_snapshot)
         if snapshot.get("quality_status") != "VALID":
@@ -481,6 +496,7 @@ class ClosedLoopRunner:
         context = ready_forecast_context(ready, run, snapshot, routing, tick_at_utc=stamp(now))
         utilization = stage("TELEMETRY", lambda: self.utilization(self.clock()))
         now = self.clock()
+        detail["optimization_remaining_ms"] = round((utc(context["apply_deadline_utc"]) - now).total_seconds() * 1000, 3)
         def trace(name, info):
             detail["stages"].append({"name": name, **info})
             if info.get("decision_batch_id"):
@@ -785,6 +801,7 @@ def build_runner(run, profile, topology, *, client_type=JournaledOptimizationCli
     runner.network_pending = lambda: network_delivery_pending(profile["network_outbox_dir"], run["run_id"])
     runner.topology = topology
     runner.history_readiness = data
+    runner.snapshot_ack_reader = reader
     runner.decision_journal = decision_journal
     if forecasts is not None:
         ml_client.replay_journal = forecasts.journal

@@ -479,6 +479,7 @@ class SnapshotCreator:
         snapshot_as_of_utc: Optional[str] = None,
         snapshot_id: Optional[str] = None,
         origin_refs: Optional[OriginRefs] = None,
+        observations: Optional[Sequence[DemandObservationRecord]] = None,
     ) -> Snapshot:
         """
         Create an immutable online `Snapshot` for `(run_id, cutoff, lookback_L)` (`IF05`, `AC-S10`).
@@ -493,6 +494,7 @@ class SnapshotCreator:
         - `snapshot_id`: Optional explicit snapshot ID (defaults to
           `f"snap:{run_id}:t{cutoff_offset_s}:L{lookback_L}:v{state_version}"`).
         - `origin_refs`: Optional `OriginRefs` override for `run_id`.
+        - `observations`: Optional request-local history fetched by the demand provider.
         """
         if not isinstance(run_id, str) or not run_id.strip():
             raise SnapshotCreationError("run_id must be a non-empty string.")
@@ -617,7 +619,10 @@ class SnapshotCreator:
             return formatted_timestamps[value]
 
         # Index candidate observations from provider
-        raw_observations = self._demand_provider.get_observations(run_id)
+        raw_observations = (
+            self._demand_provider.get_observations(run_id)
+            if observations is None else observations
+        )
         indexed_obs: dict[tuple[str, int], tuple[DemandObservationRecord, datetime, datetime]] = {}
         invalid_source_detected = False
 

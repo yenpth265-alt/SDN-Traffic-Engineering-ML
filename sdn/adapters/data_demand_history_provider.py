@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import socket
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -141,6 +142,7 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
         self._demand_channel_status = demand_channel_status
         self._lock = threading.RLock()
         self._cached_by_run: dict[str, tuple[DemandObservationRecord, ...]] = {}
+        self._validated_wire_rows: dict[str, dict[str, DemandObservationRecord]] = {}
         self._last_query_by_run: dict[str, dict[str, Any]] = {}
         self._is_healthy: bool = True
         self._last_error: Optional[str] = None
@@ -183,6 +185,7 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
         with self._lock:
             # Fail-closed: clear cached observations for this run so stale history is never reused.
             self._cached_by_run.pop(run_id, None)
+            self._validated_wire_rows.pop(run_id, None)
             self._is_healthy = False
             self._last_reason_code = reason_code
             self._last_error = message
@@ -309,6 +312,9 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
 
         records_by_key: dict[tuple[str, int], DemandObservationRecord] = {}
         ordered_records: list[DemandObservationRecord] = []
+        with self._lock:
+            previous_wire_rows = self._validated_wire_rows.get(run_id, {})
+        validated_wire_rows: dict[str, DemandObservationRecord] = {}
 
         window_start_bound = cutoff_dt - timedelta(seconds=lookback_L)
         bin_duration = timedelta(seconds=1)
@@ -341,7 +347,12 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
                     http_status=200,
                 )
             try:
-                rec = DemandObservationRecord.from_dict(raw_item, strict=True)
+                # An overlapping window typically contains the same 29 of 30 bins.
+                # JSON retains the distinction between booleans and numbers.
+                wire_key = json.dumps(raw_item, separators=(",", ":"))
+                rec = previous_wire_rows.get(wire_key)
+                if rec is None:
+                    rec = DemandObservationRecord.from_dict(raw_item, strict=True)
             except (ContractSerializationError, ValueError, KeyError, TypeError) as exc:
                 raise self._record_failure(
                     run_id,
@@ -414,12 +425,14 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
                     )
                 continue
             records_by_key[key] = rec
+            validated_wire_rows[wire_key] = rec
             ordered_records.append(rec)
 
         result_tuple = tuple(ordered_records)
         now_utc = _utc_now_rfc3339()
         with self._lock:
             self._cached_by_run[run_id] = result_tuple
+            self._validated_wire_rows[run_id] = validated_wire_rows
             self._last_query_by_run[run_id] = {
                 "cutoff": norm_cutoff,
                 "as_of": norm_as_of,
@@ -445,9 +458,11 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
         with self._lock:
             if run_id is None:
                 self._cached_by_run.clear()
+                self._validated_wire_rows.clear()
                 self._last_query_by_run.clear()
             else:
                 self._cached_by_run.pop(run_id, None)
+                self._validated_wire_rows.pop(run_id, None)
                 self._last_query_by_run.pop(run_id, None)
 
     def create_snapshot_via_data(
@@ -460,6 +475,7 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
         snapshot_as_of_utc: Optional[str] = None,
         snapshot_id: Optional[str] = None,
         origin_refs: Optional[OriginRefs] = None,
+        timings: Optional[dict[str, float]] = None,
     ) -> Snapshot:
         """
         Fetch causal demand history from Data API v1 and immediately create an immutable Snapshot.
@@ -478,20 +494,31 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
             if snapshot_as_of_utc is not None
             else history_cutoff_utc
         )
-        self.fetch_demand_history(
-            run_id,
-            history_cutoff_utc=history_cutoff_utc,
-            snapshot_as_of_utc=norm_as_of,
-            lookback_L=lookback_L,
-        )
-        return snapshot_creator.create_snapshot(
-            run_id=run_id,
-            cutoff=cutoff,
-            lookback_L=lookback_L,
-            snapshot_as_of_utc=norm_as_of,
-            snapshot_id=snapshot_id,
-            origin_refs=eff_origins,
-        )
+        started = time.monotonic()
+        try:
+            observations = self.fetch_demand_history(
+                run_id,
+                history_cutoff_utc=history_cutoff_utc,
+                snapshot_as_of_utc=norm_as_of,
+                lookback_L=lookback_L,
+            )
+        finally:
+            if timings is not None:
+                timings["history_ms"] = (time.monotonic() - started) * 1000
+        started = time.monotonic()
+        try:
+            return snapshot_creator.create_snapshot(
+                run_id=run_id,
+                cutoff=cutoff,
+                lookback_L=lookback_L,
+                snapshot_as_of_utc=norm_as_of,
+                snapshot_id=snapshot_id,
+                origin_refs=eff_origins,
+                observations=observations,
+            )
+        finally:
+            if timings is not None:
+                timings["build_ms"] = (time.monotonic() - started) * 1000
 
     def status_summary(self) -> dict[str, Any]:
         """Safe diagnostic status summary (never includes `api_key`)."""

@@ -297,6 +297,16 @@ jobs:
                           )
               summary.update(snapshots_attempted=snapshots_attempted,
                              snapshots_within_200ms=snapshots_within_budget)
+              optimization_ticks = [
+                  tick for tick in ticks
+                  if any(stage["name"] == "OPTIMIZATION" for stage in tick.get("stages", []))
+              ]
+              budgets = [tick.get("optimization_remaining_ms") for tick in optimization_ticks]
+              measured = [budget for budget in budgets if type(budget) in (int, float)]
+              summary.update(optimization_attempted=len(optimization_ticks),
+                             optimization_budget_measured=len(measured),
+                             optimization_budget_at_least_400ms=sum(budget >= 400 for budget in measured),
+                             optimization_min_remaining_ms=min(measured) if measured else None)
           last_stage = run / "launcher_evidence.json"
           evidence = json.loads(last_stage.read_text()) if last_stage.exists() else {}
           probes = json.loads(probes_path.read_text()) if probes_path.exists() else {}
@@ -345,4 +355,9 @@ jobs:
           assert attempted >= 314, f"Only {attempted}/330 eligible ticks reached Snapshot"
           on_time = summary["snapshots_within_200ms"]
           assert on_time * 100 >= 95 * attempted, f"Only {on_time}/{attempted} Snapshot responses within 200 ms"
+          optimized = summary["optimization_attempted"]
+          measured = summary["optimization_budget_measured"]
+          enough = summary["optimization_budget_at_least_400ms"]
+          assert optimized and measured == optimized, f"Missing Optimization timings: {measured}/{optimized}"
+          assert enough == optimized, f"Only {enough}/{optimized} Optimization ticks entered with at least 400 ms"
           PY

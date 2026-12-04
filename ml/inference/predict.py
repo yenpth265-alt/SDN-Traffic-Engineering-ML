@@ -87,19 +87,33 @@ def validate_snapshot(snapshot, context, cfg, metadata, now):
     require(len(rows) == 48 * L, "History must contain exactly 48 * L observations")
     positions = {fg: i for i, fg in enumerate(ids)}
     matrix = np.full((48, L), np.nan)
+    row_indices, bin_indices, values = [], [], []
+    history_positions = set()
     release_ids = set()
+    timestamps = {}
+
+    def history_timestamp(value):
+        if not isinstance(value, str):
+            return utc(value)
+        if value not in timestamps:
+            timestamps[value] = utc(value)
+        return timestamps[value]
+
     start = cutoff - timedelta(seconds=L)
     for r in rows:
         fg = r["flow_group_id"]
         require(fg in positions and r.get("valid") is True, "Invalid history observation")
         require(r.get("run_id", context["run_id"]) == context["run_id"], "Mixed history runs")
-        ws, we = utc(r["window_start_utc"]), utc(r["window_end_utc"])
-        released, available = utc(r["released_at_utc"]), utc(r["available_at_utc"])
+        ws, we = history_timestamp(r["window_start_utc"]), history_timestamp(r["window_end_utc"])
+        released = history_timestamp(r["released_at_utc"])
+        available = history_timestamp(r["available_at_utc"])
         require(start <= ws < we <= cutoff and (we - ws).total_seconds() == 1,
                 "History window outside [t-L,t) or not one second")
         require(we <= released <= available <= asof, "Future/unavailable history")
         col = whole((ws - start).total_seconds(), "history bin")
-        require(col < L and np.isnan(matrix[positions[fg], col]), "Duplicate history bin")
+        position = (positions[fg], col)
+        require(col < L and position not in history_positions, "Duplicate history bin")
+        history_positions.add(position)
         if "bin_index" in r:
             require(whole(r["bin_index"], "history bin_index") == anchor - L + col,
                     "History bin_index does not match measurement-relative window")
@@ -107,8 +121,10 @@ def validate_snapshot(snapshot, context, cfg, metadata, now):
         require(isinstance(record, str) and record and record not in release_ids,
                 "Missing/duplicate release_record_id")
         release_ids.add(record)
-        value = numbers([r["requested_mbps"]], "requested_mbps")[0]
-        matrix[positions[fg], col] = value
+        row_indices.append(position[0])
+        bin_indices.append(col)
+        values.append(r["requested_mbps"])
+    matrix[row_indices, bin_indices] = numbers(values, "requested_mbps")
     numbers(matrix, "complete causal history")
     return matrix, anchor, cutoff
 

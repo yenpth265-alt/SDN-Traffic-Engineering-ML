@@ -337,7 +337,7 @@ class ClosedLoopRunner:
                 return action()
             finally:
                 detail["stages"].append({"name": name, "elapsed_ms": round((self.monotonic() - start) * 1000, 3)})
-                self.audit.progress(cutoff, detail)
+                # The next stage's checkpoint or finish_tick persists this result.
 
         try:
             result = self._tick(cutoff, deadline, detail, stage)
@@ -495,8 +495,18 @@ class ClosedLoopRunner:
         now = self.clock()
         context = ready_forecast_context(ready, run, snapshot, routing, tick_at_utc=stamp(now))
         utilization = stage("TELEMETRY", lambda: self.utilization(self.clock()))
-        now = self.clock()
-        detail["optimization_remaining_ms"] = round((utc(context["apply_deadline_utc"]) - now).total_seconds() * 1000, 3)
+
+        def optimize():
+            now = self.clock()
+            apply_deadline = context["apply_deadline_utc"]
+            detail["optimization_remaining_ms"] = round(
+                (utc(apply_deadline) - now).total_seconds() * 1000, 3
+            )
+            return self.optimizer.execute_tick(
+                u_current=utilization, forecast_data=context, routing_state=routing,
+                now_utc=now, tick_id=str(cutoff), tick_at_utc=stamp(now),
+                apply_deadline_utc=apply_deadline)
+
         def trace(name, info):
             detail["stages"].append({"name": name, **info})
             if info.get("decision_batch_id"):
@@ -506,10 +516,7 @@ class ClosedLoopRunner:
         if self.decision_journal is not None:
             self.optimizer.trace = trace
         try:
-            result = stage("OPTIMIZATION", lambda: self.optimizer.execute_tick(
-                u_current=utilization, forecast_data=context, routing_state=routing,
-                now_utc=now, tick_id=str(cutoff), tick_at_utc=stamp(now),
-                apply_deadline_utc=context["apply_deadline_utc"]))
+            result = stage("OPTIMIZATION", optimize)
         finally:
             if self.decision_journal is not None:
                 self.optimizer.trace = None

@@ -185,8 +185,8 @@ class MockReleasedDemandProvider:
 
             w_start_utc = format_utc_timestamp(w_start_dt)
             w_end_utc = format_utc_timestamp(w_end_dt)
-            rel_utc = format_observation_timestamp(rel_dt)
-            avail_utc = format_observation_timestamp(avail_dt)
+            rel_utc = format_utc_timestamp(rel_dt)
+            avail_utc = format_utc_timestamp(avail_dt)
 
             for idx, fid in enumerate(flow_group_ids):
                 val = (

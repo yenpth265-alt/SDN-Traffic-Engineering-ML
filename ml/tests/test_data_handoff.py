@@ -30,9 +30,10 @@ def test_real_producer_batch_passes_data_schema_and_ingestion_guards(monkeypatch
         def fetchone(self):
             return {"quality_status": "VALID", "history_cutoff_utc": snapshot.history_cutoff_utc,
                     "available_at_utc": snapshot.snapshot_as_of_utc}
-        def executemany(self, _sql, values):
-            self.inserted_rows = values
+    def fake_execute_values(target, _sql, values, **_kwargs):
+        target.inserted_rows = values
 
+    monkeypatch.setattr(store, "execute_values", fake_execute_values)
     cursor = Cursor()
     with patch.object(store, "flow_ids", return_value=set(snapshot.flow_group_ids)), \
             patch.object(store, "insert_once", return_value=1):

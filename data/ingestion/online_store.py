@@ -6,7 +6,7 @@ import os
 
 import psycopg2
 from psycopg2 import sql
-from psycopg2.extras import RealDictCursor
+from psycopg2.extras import RealDictCursor, execute_values
 
 
 class Conflict(ValueError):
@@ -507,12 +507,12 @@ def ingest_forecast(cursor, run, batch):
         ("run_id", "forecast_batch_id"), ("committed_at_utc",),
     )
     if inserted:
-        cursor.executemany("""
+        execute_values(cursor, """
             INSERT INTO public.predictions
                 (run_id, flow_group_id, issued_at, forecast_start, forecast_end, predicted_mbps, source)
-            VALUES (%(run_id)s, %(flow_group_id)s, %(issued_at)s, %(forecast_start)s, %(forecast_end)s,
-                    %(predicted_mbps)s, %(source)s)
-        """, [row.model_dump() for row in ordered])
+            VALUES %s
+        """, [(row.run_id, row.flow_group_id, row.issued_at, row.forecast_start,
+               row.forecast_end, row.predicted_mbps, row.source) for row in ordered])
     return len(ordered) if inserted else 0
 
 

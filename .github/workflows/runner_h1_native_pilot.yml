@@ -315,13 +315,18 @@ jobs:
                          failure_type=evidence.get("failure_type"),
                          delivery_verified=evidence.get("delivery_verified", False),
                          pass_system=False)
+          cpuLines = Path("/proc/cpuinfo").read_text().splitlines()
+          summary.update(cpu_model=next((line.split(":", 1)[1].strip() for line in cpuLines
+                                         if line.startswith("model name")), None),
+                         cpu_count=os.cpu_count(), load_average=os.getloadavg())
           (dst / "sql_and_launcher_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
           print(json.dumps(summary, indent=2))
           print("CONTROL_READBACK", json.dumps(evidence.get("control", {})))
           masks = tuple(v for k, v in os.environ.items()
                         if (k.startswith("SDN_") or k == "DATA_API_KEY") and v)
           for log in sorted((run / "state").glob("*.log")):
-              tail = "\n".join(log.read_text(errors="replace").splitlines()[-18:])
+              keep = 600 if log.name == "sdn.log" else 18
+              tail = "\n".join(log.read_text(errors="replace").splitlines()[-keep:])
               for value in masks:
                   tail = tail.replace(value, "[redacted]")
               (dst / log.name).write_text(tail + "\n")

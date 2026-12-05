@@ -1,0 +1,79 @@
+{
+  "run_id": "ci-h1-m3-47519693581-1-2",
+  "checkout": "570d92576ce070e863ae56ffb2fc010426fee65e",
+  "target": "GitHub-hosted Ubuntu 24.04 VM",
+  "data_status": "ok",
+  "demand_observations": 20160,
+  "traffic_actual": 20160,
+  "link_samples": 10320,
+  "snapshots": 330,
+  "forecast_batches": 330,
+  "predictions": 15840,
+  "decision_batches": 328,
+  "tick_outcomes_by_stage": [
+    {
+      "status": "KEPT",
+      "stage": "VERIFY_DATA_ACK",
+      "error_type": null,
+      "http_status": null,
+      "count": 324,
+      "elapsed_ms_mean": 439.32
+    },
+    {
+      "status": "SKIPPED_WARMUP",
+      "stage": null,
+      "error_type": null,
+      "http_status": null,
+      "count": 30,
+      "elapsed_ms_mean": 3.11
+    },
+    {
+      "status": "APPLY_REQUESTED",
+      "stage": "VERIFY_DATA_ACK",
+      "error_type": null,
+      "http_status": null,
+      "count": 3,
+      "elapsed_ms_mean": 549.91
+    },
+    {
+      "status": "NO_TRIGGER",
+      "stage": "VERIFY_DATA_ACK",
+      "error_type": null,
+      "http_status": null,
+      "count": 2,
+      "elapsed_ms_mean": 399.06
+    },
+    {
+      "status": "PENDING_DATA_ACK",
+      "stage": "VERIFY_DATA_ACK",
+      "error_type": null,
+      "http_status": null,
+      "count": 1,
+      "elapsed_ms_mean": 622.26
+    }
+  ],
+  "snapshot_quality": [
+    {
+      "quality_status": "VALID",
+      "count": 330
+    }
+  ],
+  "snapshots_attempted": 330,
+  "snapshots_within_200ms": 330,
+  "optimization_attempted": 330,
+  "optimization_budget_measured": 330,
+  "optimization_budget_at_least_400ms": 330,
+  "optimization_min_remaining_ms": 541.368,
+  "s0_probes_successful": 48,
+  "last_stage": "completed",
+  "failure_type": null,
+  "delivery_verified": true,
+  "pass_system": false,
+  "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+  "cpu_count": 4,
+  "load_average": [
+    1.1728515625,
+    1.2041015625,
+    0.68359375
+  ]
+}

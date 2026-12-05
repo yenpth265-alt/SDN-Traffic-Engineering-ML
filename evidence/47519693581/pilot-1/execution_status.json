@@ -1,0 +1,40 @@
+{
+  "schema_version": "runner_execution_v1",
+  "run_id": "ci-h1-m3-47519693581-1-1",
+  "git_commit": "570d92576ce070e863ae56ffb2fc010426fee65e",
+  "config_hash": "77d6f77a880be299d51435c4e2ee04780be9b0f5bf31b9fa7419ee2ca64386ab",
+  "topology_hash": "ec6c6969019b1c36744339fb54f0f608c95402ae972859b30710dc44b5dc3956",
+  "model_sha256": "cc3e7a24a5ad9f2e39471efca210650b1f6562cc06505c06592f9404970726d1",
+  "schedule_id": "S1_seed11",
+  "seed": 11,
+  "lookback_L": 30,
+  "horizon_H": 1,
+  "origins": {
+    "run_started_at_utc": "2026-12-05T12:29:07.921162Z",
+    "traffic_started_at_utc": "2026-12-05T12:30:37.921162Z",
+    "measurement_started_at_utc": "2026-12-05T12:31:37.921162Z"
+  },
+  "pass_system": false,
+  "data_status_confirmed": true,
+  "phase": "FINALIZATION",
+  "execution_status": "FINALIZED",
+  "updated_at_utc": "2026-12-05T12:38:04.607596Z",
+  "intended_data_status": "ok",
+  "ticks_expected": 360,
+  "ticks_recorded": 360,
+  "tick_status_counts": {
+    "SKIPPED_WARMUP": 30,
+    "NO_TRIGGER": 2,
+    "PENDING_DATA_ACK": 3,
+    "PENDING_APPLY": 1,
+    "SKIPPED_IN_FLIGHT": 1,
+    "KEPT": 323
+  },
+  "ticks_excluded_horizon_tail": 0,
+  "pending_decisions": [],
+  "pending_apply": false,
+  "pending_audit": 0,
+  "pending_ml": [],
+  "network_delivery_pending": false,
+  "data_status": "ok"
+}

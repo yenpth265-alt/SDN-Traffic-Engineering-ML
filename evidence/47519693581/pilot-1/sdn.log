@@ -1,0 +1,35 @@
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:14: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key: dsa.DSAPublicKey
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:15: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key_cls = dsa.DSAPublicKey
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:77: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key: dsa.DSAPrivateKey
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:78: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key_cls = dsa.DSAPrivateKey
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:14: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key: dsa.DSAPublicKey
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:15: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key_cls = dsa.DSAPublicKey
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:77: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key: dsa.DSAPrivateKey
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:78: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key_cls = dsa.DSAPrivateKey
+1 RLock(s) were not greened, to fix this error make sure you run eventlet.monkey_patch() before importing any other modules.
+loading app sdn.apps.ryu_s0_app
+loading app os_ken.controller.ofp_handler
+instantiating app sdn.apps.ryu_s0_app of RyuS0App
+instantiating app os_ken.controller.ofp_handler of OFPHandler
+Starting SDN Northbound HTTP API on [redacted]
+S0 Bootstrap Report: S0BootstrapReport(run_id='ci-h1-m3-47519693581-1-1', topology_version='v1.0', topology_hash='ec6c6969019b1c36744339fb54f0f608c95402ae972859b30710dc44b5dc3956', connected_dpids=(1, 2, 3, 4, 5, 6), bootstrapped_48_inter_edge_installed=True, verified_48_flows=False, state_version=1, reconcile_required=True, pingall_inter_edge_only_ready=True, pingall_full_mesh_ready=False, intra_edge_pairs_covered=True, arp_handling_configured=False, note='48 inter-edge flows installed and FlowStats read-back confirmed on P1 (0/48 verified, 48/48 awaiting traffic).', readiness_state=<S0ReadinessState.VERIFICATION_PENDING: 'VERIFICATION_PENDING'>, rules_readback_ok=True, helpers_installed_ok=True, failed_stage=None, verified_flow_count=0, pending_traffic_flow_count=48, port_validation_report=PortAndAdjacencyValidationReport(catalog_validated=True, port_desc_validated=True, link_adjacency_verified=False, adjacency_status='PORT_DESC_ONLY_ADJACENCY_UNVERIFIED', missing_switches=(), missing_ports_by_switch={}, down_ports_by_switch={}, adjacency_mismatches=()))
+S0 Verification pending (44/48 flows verified, attempt 1/150).
+S0 Reconciled & VERIFIED all 48 flows (state_version=2).
+SNAPSHOT_TIMING run_id=ci-h1-m3-47519693581-1-1 cutoff=129 snapshot_id=snap:ci-h1-m3-47519693581-1-1:t129:L30:v6 create_ms=169.985 history_ms=54.812 build_ms=115.135 register_ms=0.296 enqueue_ms=13.275 response_ms=0.054 total_ms=183.611
+SNAPSHOT_TIMING run_id=ci-h1-m3-47519693581-1-1 cutoff=150 snapshot_id=snap:ci-h1-m3-47519693581-1-1:t150:L30:v6 create_ms=169.978 history_ms=55.554 build_ms=114.389 register_ms=0.312 enqueue_ms=14.743 response_ms=0.054 total_ms=185.086
+SNAPSHOT_TIMING run_id=ci-h1-m3-47519693581-1-1 cutoff=171 snapshot_id=snap:ci-h1-m3-47519693581-1-1:t171:L30:v6 create_ms=70.327 history_ms=55.209 build_ms=15.077 register_ms=0.260 enqueue_ms=102.193 response_ms=0.047 total_ms=172.828
+SNAPSHOT_TIMING run_id=ci-h1-m3-47519693581-1-1 cutoff=192 snapshot_id=snap:ci-h1-m3-47519693581-1-1:t192:L30:v6 create_ms=145.151 history_ms=52.703 build_ms=92.411 register_ms=0.262 enqueue_ms=12.555 response_ms=0.057 total_ms=158.026
+SNAPSHOT_TIMING run_id=ci-h1-m3-47519693581-1-1 cutoff=213 snapshot_id=snap:ci-h1-m3-47519693581-1-1:t213:L30:v6 create_ms=138.627 history_ms=56.148 build_ms=82.43 register_ms=0.258 enqueue_ms=12.359 response_ms=0.056 total_ms=151.301
+SNAPSHOT_TIMING run_id=ci-h1-m3-47519693581-1-1 cutoff=234 snapshot_id=snap:ci-h1-m3-47519693581-1-1:t234:L30:v6 create_ms=142.910 history_ms=56.742 build_ms=86.129 register_ms=0.274 enqueue_ms=12.493 response_ms=0.042 total_ms=155.720
+SNAPSHOT_TIMING run_id=ci-h1-m3-47519693581-1-1 cutoff=276 snapshot_id=snap:ci-h1-m3-47519693581-1-1:t276:L30:v6 create_ms=178.495 history_ms=60.413 build_ms=118.042 register_ms=0.294 enqueue_ms=12.903 response_ms=0.063 total_ms=191.755
+SNAPSHOT_TIMING run_id=ci-h1-m3-47519693581-1-1 cutoff=297 snapshot_id=snap:ci-h1-m3-47519693581-1-1:t297:L30:v6 create_ms=166.052 history_ms=58.002 build_ms=107.995 register_ms=0.317 enqueue_ms=14.505 response_ms=0.064 total_ms=180.938
+SNAPSHOT_TIMING run_id=ci-h1-m3-47519693581-1-1 cutoff=318 snapshot_id=snap:ci-h1-m3-47519693581-1-1:t318:L30:v6 create_ms=141.598 history_ms=53.894 build_ms=87.658 register_ms=0.257 enqueue_ms=12.521 response_ms=0.035 total_ms=154.411
+SNAPSHOT_TIMING run_id=ci-h1-m3-47519693581-1-1 cutoff=339 snapshot_id=snap:ci-h1-m3-47519693581-1-1:t339:L30:v6 create_ms=73.613 history_ms=58.022 build_ms=15.557 register_ms=0.328 enqueue_ms=98.360 response_ms=0.068 total_ms=172.369

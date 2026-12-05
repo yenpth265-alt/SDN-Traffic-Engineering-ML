@@ -300,7 +300,8 @@ class ClosedLoopRunner:
     def wait_until(self, target):
         while self.clock() < target:
             self.check_processes()
-            self.sleep(min(.1, (target - self.clock()).total_seconds()))
+            # The target may pass during the process check; never sleep a negative time.
+            self.sleep(max(0., min(.1, (target - self.clock()).total_seconds())))
 
     def recover(self):
         # Recovery only polls the original apply; it never submits a new apply.

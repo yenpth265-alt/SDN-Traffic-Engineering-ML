@@ -41,6 +41,7 @@ from sdn.flow_management.route_compiler import CompiledPathPlan, RouteCompiler
 from sdn.flow_management.rule_installer import BootstrapInstallReport, RuleInstaller
 from sdn.flow_management.ryu_openflow_driver import RyuDriverConfig, RyuOpenFlowDriver
 from sdn.flow_management.switch_driver import SwitchDriverError, SwitchPhaseTag
+from sdn.monitoring.gc_trace import SDNGCTrace
 from sdn.route_verification.rule_verifier import RuleVerifier, RuleVerifierConfig
 from sdn.schemas.apply_models import ApplyResponse
 from sdn.schemas.state_models import (
@@ -1664,6 +1665,15 @@ if _set_ev_cls is not None and _ofp_event is not None:
             self._reconcile_loop_running = False
             self.northbound_app = None
             self._northbound_thread = None
+            self._gc_trace = None
+            gc_trace_path = os.environ.get("SDN_GC_TRACE_FILE")
+            if gc_trace_path:
+                try:
+                    self._gc_trace = SDNGCTrace(Path(gc_trace_path))
+                except OSError:
+                    self.logger.warning("Could not open SDN GC trace", exc_info=True)
+                else:
+                    _hub.spawn(self._gc_trace.flush_until_closed, _hub.sleep)
             if self.orchestrator._config.northbound_enable:
                 self.northbound_app = self.orchestrator.build_northbound_http_app(
                     reconcile_after_apply=self._reconcile_after_apply,
@@ -1672,6 +1682,8 @@ if _set_ev_cls is not None and _ofp_event is not None:
             self.orchestrator.start_background_workers(spawn_fn=_hub.spawn)
 
         def close(self) -> None:
+            if self._gc_trace is not None:
+                self._gc_trace.close()
             self.orchestrator.stop_background_workers()
             close_super = getattr(super(), "close", None)
             if callable(close_super):

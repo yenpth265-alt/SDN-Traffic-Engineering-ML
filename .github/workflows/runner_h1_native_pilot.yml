@@ -7,6 +7,11 @@ on:
         description: QA-approved full commit SHA
         required: true
         type: string
+      profile_sdn_gc:
+        description: Record GC and Snapshot build intervals in the SDN process
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [qa/h1-native-reconcile-history]
     paths: [.github/workflows/runner_h1_native_pilot.yml]
@@ -36,6 +41,7 @@ jobs:
     env:
       CANDIDATE: ${{ inputs.candidate || github.sha }}
       PILOT_REPETITION: ${{ matrix.repetition }}
+      PILOT_PROFILE_SDN_GC: ${{ inputs.profile_sdn_gc && 'enabled' || '' }}
       DATA_URL: http://172.31.240.1:8000
       SDN_URL: http://127.0.0.1:18080
       PYTHONUNBUFFERED: '1'
@@ -192,7 +198,7 @@ jobs:
           write_new(Path(runtime["state_dir"]).parent / "qa_approval.json", approval)
           print("DB_PLAN_READBACK_PASS", plan["run_id"], plan["config_hash"])
           PY
-          kept=PYTHONPATH,DATA_API_KEY,SDN_RUNNER_KEY,SDN_READER_KEY,SDN_ML_KEY,SDN_OPTIMIZATION_KEY,SDN_SDN_KEY,SDN_NORTHBOUND_TOKEN,SDN_DATABASE_URL,SDN_QA_READBACK_DATABASE_URL
+          kept=PYTHONPATH,DATA_API_KEY,SDN_RUNNER_KEY,SDN_READER_KEY,SDN_ML_KEY,SDN_OPTIMIZATION_KEY,SDN_SDN_KEY,SDN_NORTHBOUND_TOKEN,SDN_DATABASE_URL,SDN_QA_READBACK_DATABASE_URL,PILOT_PROFILE_SDN_GC
           .venv-runner/bin/python - <<'PY' &
           import json
           import os
@@ -242,6 +248,9 @@ jobs:
           run = Path("experiments/runs") / run_id
           dst = Path("pilot_evidence")
           dst.mkdir(exist_ok=True)
+          gc_trace = run / "state" / "sdn_gc.csv"
+          if gc_trace.is_file():
+              shutil.copyfile(gc_trace, dst / gc_trace.name)
           for name in ("manifest.plan.json", "manifest.json", "launcher_evidence.json"):
               if (run / name).exists():
                   shutil.copyfile(run / name, dst / name)

@@ -30,6 +30,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping, Optional, Sequence
 
 from sdn.controller.state_manager import format_utc_timestamp, parse_utc_timestamp
+from sdn.monitoring.gc_trace import record_snapshot_build
 from sdn.monitoring.snapshot_creator import (
     DemandHistoryProviderProtocol,
     SnapshotCreator,
@@ -505,7 +506,7 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
         finally:
             if timings is not None:
                 timings["history_ms"] = (time.monotonic() - started) * 1000
-        started = time.monotonic()
+        build_start_ns = time.perf_counter_ns()
         try:
             return snapshot_creator.create_snapshot(
                 run_id=run_id,
@@ -517,8 +518,10 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
                 observations=observations,
             )
         finally:
+            build_end_ns = time.perf_counter_ns()
             if timings is not None:
-                timings["build_ms"] = (time.monotonic() - started) * 1000
+                timings["build_ms"] = (build_end_ns - build_start_ns) / 1_000_000
+            record_snapshot_build(cutoff, build_start_ns, build_end_ns)
 
     def status_summary(self) -> dict[str, Any]:
         """Safe diagnostic status summary (never includes `api_key`)."""

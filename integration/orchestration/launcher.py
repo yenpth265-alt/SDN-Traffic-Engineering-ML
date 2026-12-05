@@ -267,6 +267,8 @@ def execute(args, plan, profile, delivery):
                     SDN_TOPOLOGY_BUNDLE_PATH=str(Path(profile["network_config_dir"], "topology_bundle.json").resolve()),
                     SDN_CSV_CONFIG_DIR=str(Path(profile["network_config_dir"]).resolve()),
                 )
+                if os.environ.get("PILOT_PROFILE_SDN_GC") == "enabled":
+                    sdn_env["SDN_GC_TRACE_FILE"] = str((state / "sdn_gc.csv").resolve())
                 process.start("sdn", [args.sdn_manager, "--ofp-tcp-listen-port", "6633", "sdn.apps.ryu_s0_app"], sdn_env)
                 network_env = child_env()
                 network_env["DATA_API_KEY"] = delivery["env"]["DATA_API_KEY"]

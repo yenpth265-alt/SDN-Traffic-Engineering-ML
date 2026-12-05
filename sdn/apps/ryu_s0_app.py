@@ -41,6 +41,7 @@ from sdn.flow_management.route_compiler import CompiledPathPlan, RouteCompiler
 from sdn.flow_management.rule_installer import BootstrapInstallReport, RuleInstaller
 from sdn.flow_management.ryu_openflow_driver import RyuDriverConfig, RyuOpenFlowDriver
 from sdn.flow_management.switch_driver import SwitchDriverError, SwitchPhaseTag
+from sdn.monitoring.gc_freeze import freezeStartupHeap
 from sdn.monitoring.gc_trace import SDNGCTrace
 from sdn.route_verification.rule_verifier import RuleVerifier, RuleVerifierConfig
 from sdn.schemas.apply_models import ApplyResponse
@@ -1713,6 +1714,9 @@ if _set_ev_cls is not None and _ofp_event is not None:
         def _run_bootstrap(self) -> None:
             report = self.orchestrator.bootstrap_and_verify()
             self.logger.info("S0 Bootstrap Report: %s", report)
+            frozen = freezeStartupHeap()
+            if frozen is not None:
+                self.logger.info("SDN_GC_FREEZE frozen_objects=%d", frozen)
             if report.reconcile_required:
                 self._schedule_reconcile()
 

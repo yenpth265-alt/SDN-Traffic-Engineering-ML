@@ -269,6 +269,8 @@ def execute(args, plan, profile, delivery):
                 )
                 if os.environ.get("PILOT_PROFILE_SDN_GC") == "enabled":
                     sdn_env["SDN_GC_TRACE_FILE"] = str((state / "sdn_gc.csv").resolve())
+                if os.environ.get("PILOT_FREEZE_SDN_GC") == "enabled":
+                    sdn_env["SDN_GC_FREEZE"] = "1"
                 process.start("sdn", [args.sdn_manager, "--ofp-tcp-listen-port", "6633", "sdn.apps.ryu_s0_app"], sdn_env)
                 network_env = child_env()
                 network_env["DATA_API_KEY"] = delivery["env"]["DATA_API_KEY"]

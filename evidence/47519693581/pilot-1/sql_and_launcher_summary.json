@@ -1,0 +1,87 @@
+{
+  "run_id": "ci-h1-m3-47519693581-1-1",
+  "checkout": "570d92576ce070e863ae56ffb2fc010426fee65e",
+  "target": "GitHub-hosted Ubuntu 24.04 VM",
+  "data_status": "ok",
+  "demand_observations": 20160,
+  "traffic_actual": 20160,
+  "link_samples": 10320,
+  "snapshots": 329,
+  "forecast_batches": 329,
+  "predictions": 15792,
+  "decision_batches": 327,
+  "tick_outcomes_by_stage": [
+    {
+      "status": "KEPT",
+      "stage": "VERIFY_DATA_ACK",
+      "error_type": null,
+      "http_status": null,
+      "count": 323,
+      "elapsed_ms_mean": 496.84
+    },
+    {
+      "status": "SKIPPED_WARMUP",
+      "stage": null,
+      "error_type": null,
+      "http_status": null,
+      "count": 30,
+      "elapsed_ms_mean": 3.57
+    },
+    {
+      "status": "PENDING_DATA_ACK",
+      "stage": "VERIFY_DATA_ACK",
+      "error_type": null,
+      "http_status": null,
+      "count": 3,
+      "elapsed_ms_mean": 573.82
+    },
+    {
+      "status": "NO_TRIGGER",
+      "stage": "VERIFY_DATA_ACK",
+      "error_type": null,
+      "http_status": null,
+      "count": 2,
+      "elapsed_ms_mean": 393.43
+    },
+    {
+      "status": "SKIPPED_IN_FLIGHT",
+      "stage": "RECOVERY",
+      "error_type": null,
+      "http_status": null,
+      "count": 1,
+      "elapsed_ms_mean": 74.37
+    },
+    {
+      "status": "PENDING_APPLY",
+      "stage": "OPTIMIZATION",
+      "error_type": null,
+      "http_status": null,
+      "count": 1,
+      "elapsed_ms_mean": 539.81
+    }
+  ],
+  "snapshot_quality": [
+    {
+      "quality_status": "VALID",
+      "count": 329
+    }
+  ],
+  "snapshots_attempted": 329,
+  "snapshots_within_200ms": 329,
+  "optimization_attempted": 329,
+  "optimization_budget_measured": 329,
+  "optimization_budget_at_least_400ms": 329,
+  "optimization_min_remaining_ms": 416.365,
+  "s0_probes_successful": 48,
+  "last_stage": "completed",
+  "failure_type": null,
+  "delivery_verified": true,
+  "pass_system": false,
+  "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+  "cpu_count": 4,
+  "load_average": [
+    0.529296875,
+    0.544921875,
+    0.36279296875
+  ]
+}

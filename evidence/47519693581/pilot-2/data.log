@@ -1,0 +1,18 @@
+INFO:     172.31.240.1:42148 - "POST /v1/network/traffic HTTP/1.1" 200 OK
+INFO:     172.31.240.1:42150 - "POST /v1/network/traffic HTTP/1.1" 200 OK
+INFO:     172.31.240.1:42160 - "POST /v1/network/traffic HTTP/1.1" 200 OK
+INFO:     172.31.240.1:42166 - "POST /v1/runs/ci-h1-m3-47519693581-1-2/events/runner HTTP/1.1" 200 OK
+INFO:     172.31.240.1:42182 - "POST /v1/network/demand HTTP/1.1" 200 OK
+INFO:     172.31.240.1:42184 - "POST /v1/sdn/links HTTP/1.1" 200 OK
+INFO:     172.31.240.1:42194 - "POST /v1/network/traffic HTTP/1.1" 200 OK
+INFO:     172.31.240.1:57606 - "POST /v1/runs/ci-h1-m3-47519693581-1-2/events/runner HTTP/1.1" 200 OK
+INFO:     172.31.240.1:57620 - "POST /v1/runs/ci-h1-m3-47519693581-1-2/events/runner HTTP/1.1" 200 OK
+INFO:     172.31.240.1:57624 - "PATCH /v1/runs/ci-h1-m3-47519693581-1-2/status HTTP/1.1" 200 OK
+INFO:     172.31.240.1:57636 - "GET /v1/runs/ci-h1-m3-47519693581-1-2 HTTP/1.1" 200 OK
+INFO:     172.31.240.1:57642 - "GET /v1/runs/ci-h1-m3-47519693581-1-2 HTTP/1.1" 200 OK
+INFO:     172.31.240.1:57650 - "PATCH /v1/runs/ci-h1-m3-47519693581-1-2/status HTTP/1.1" 200 OK
+INFO:     172.31.240.1:57656 - "POST /v1/sdn/routing HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [4182]

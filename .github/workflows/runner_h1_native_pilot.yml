@@ -12,6 +12,11 @@ on:
         required: false
         type: boolean
         default: false
+      freeze_sdn_gc:
+        description: Freeze the SDN startup heap after S0 bootstrap
+        required: false
+        type: boolean
+        default: false
       packet_deadline_s:
         description: Locked packet cohort deadline in seconds for loss and goodput validation
         required: false
@@ -46,6 +51,7 @@ jobs:
       CANDIDATE: ${{ inputs.candidate || github.sha }}
       PILOT_REPETITION: ${{ matrix.repetition }}
       PILOT_PROFILE_SDN_GC: ${{ inputs.profile_sdn_gc && 'enabled' || '' }}
+      PILOT_FREEZE_SDN_GC: ${{ inputs.freeze_sdn_gc && 'enabled' || '' }}
       DATA_URL: http://172.31.240.1:8000
       SDN_URL: http://127.0.0.1:18080
       PYTHONUNBUFFERED: '1'
@@ -202,7 +208,7 @@ jobs:
           write_new(Path(runtime["state_dir"]).parent / "qa_approval.json", approval)
           print("DB_PLAN_READBACK_PASS", plan["run_id"], plan["config_hash"])
           PY
-          kept=PYTHONPATH,DATA_API_KEY,SDN_RUNNER_KEY,SDN_READER_KEY,SDN_ML_KEY,SDN_OPTIMIZATION_KEY,SDN_SDN_KEY,SDN_NORTHBOUND_TOKEN,SDN_DATABASE_URL,SDN_QA_READBACK_DATABASE_URL,PILOT_PROFILE_SDN_GC
+          kept=PYTHONPATH,DATA_API_KEY,SDN_RUNNER_KEY,SDN_READER_KEY,SDN_ML_KEY,SDN_OPTIMIZATION_KEY,SDN_SDN_KEY,SDN_NORTHBOUND_TOKEN,SDN_DATABASE_URL,SDN_QA_READBACK_DATABASE_URL,PILOT_PROFILE_SDN_GC,PILOT_FREEZE_SDN_GC
           .venv-runner/bin/python - <<'PY' &
           import json
           import os
@@ -341,7 +347,8 @@ jobs:
           cpuLines = Path("/proc/cpuinfo").read_text().splitlines()
           summary.update(cpu_model=next((line.split(":", 1)[1].strip() for line in cpuLines
                                          if line.startswith("model name")), None),
-                         cpu_count=os.cpu_count(), load_average=os.getloadavg())
+                         cpu_count=os.cpu_count(), load_average=os.getloadavg(),
+                         sdn_gc_freeze=os.environ.get("PILOT_FREEZE_SDN_GC") == "enabled")
           (dst / "sql_and_launcher_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
           print(json.dumps(summary, indent=2))
           print("CONTROL_READBACK", json.dumps(evidence.get("control", {})))

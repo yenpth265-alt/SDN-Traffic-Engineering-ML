@@ -74,10 +74,7 @@ def demand(payload: Demand | Annotated[list[Demand], Field(min_length=1, max_len
     if len({row.flow_group_id for row in payload}) != len(payload):
         raise HTTPException(422, "Demand batch contains duplicate flow groups")
 
-    def ingest(cursor, run):
-        return sum(store.ingest_demand(cursor, run, row) for row in payload)
-
-    return {"inserted": db_call(ingest, first.run_id)}
+    return {"inserted": db_call(store.ingest_demand_batch, first.run_id, payload)}
 
 
 @app.post(PREFIX + "/network/traffic", dependencies=[authorized("NETWORK")])

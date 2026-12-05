@@ -106,16 +106,39 @@ def check_time(run, timestamp):
         raise ValueError("Producer timestamp is ahead of the database clock")
 
 
-def ingest_demand(cursor, run, event):
+def demand_row(run, event):
     index = traffic_bin(run, event.window_start_utc)
     if index != event.bin_index or index >= run["warmup_s"] + run["measurement_s"]:
         raise ValueError("Demand bin does not match the run traffic window")
     check_time(run, event.released_at_utc)
-    return insert_once(
-        cursor, "demand_observations",
-        dict(event.model_dump(), topology_id=run["topology_id"], available_at_utc=run["now"]),
-        ("run_id", "flow_group_id", "bin_index"), ("available_at_utc",),
-    )
+    return dict(event.model_dump(), topology_id=run["topology_id"], available_at_utc=run["now"])
+
+
+def insert_demand_once(cursor, row):
+    return insert_once(cursor, "demand_observations", row,
+                       ("run_id", "flow_group_id", "bin_index"), ("available_at_utc",))
+
+
+def ingest_demand(cursor, run, event):
+    return insert_demand_once(cursor, demand_row(run, event))
+
+
+def ingest_demand_batch(cursor, run, events):
+    rows = [demand_row(run, event) for event in events]
+    columns = tuple(rows[0])
+    statement = sql.SQL("""
+        INSERT INTO public.demand_observations ({}) VALUES %s
+        ON CONFLICT (run_id, flow_group_id, bin_index) DO NOTHING
+        RETURNING flow_group_id
+    """).format(sql.SQL(", ").join(map(sql.Identifier, columns)))
+    inserted = execute_values(cursor, statement, [tuple(row[column] for column in columns) for row in rows],
+                              fetch=True)
+    inserted_groups = {row["flow_group_id"] for row in inserted}
+    for row in rows:
+        if row["flow_group_id"] not in inserted_groups:
+            # Check the original payload on retry. A conflict rolls back the whole batch.
+            insert_demand_once(cursor, row)
+    return len(inserted)
 
 
 def ingest_traffic(cursor, run, batch):

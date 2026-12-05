@@ -245,9 +245,13 @@ class OnlineIngestionTest(unittest.TestCase):
         events = [dict(self.demand(bin_index), flow_group_id=group,
                        event_id=f"mock:{self.run}:{group}:{bin_index}", requested_mbps=index / 10)
                   for bin_index in (2, 3) for index, group in enumerate(groups)]
-        for event in events[:-1]:
-            self.assert_post("network/demand", event, self.net, inserted=1)
+        self.assert_post("network/demand", events[:48], self.net, inserted=48)
+        self.assert_post("network/demand", events[:48], self.net, inserted=0)
         self.assert_post("network/demand", events[0], self.net, inserted=0)
+        self.assert_post("network/demand", events[48], self.net, inserted=1)
+        self.assert_post("network/demand", [dict(events[48], requested_mbps=999), events[49]],
+                         self.net, 409)
+        self.assert_post("network/demand", events[48:-1], self.net, inserted=46)
         self.assert_post("network/demand", dict(events[-1], flow_group_id="missing"), self.net, 422)
         self.assert_post("network/demand", dict(events[-1], event_id=events[0]["event_id"]), self.net, 409)
         traffic = [dict(flow_group_id=group, window_start_utc=self.at(2), window_end_utc=self.at(3),

@@ -12,6 +12,10 @@ on:
         required: false
         type: boolean
         default: false
+      packet_deadline_s:
+        description: Locked packet cohort deadline in seconds for loss and goodput validation
+        required: false
+        type: string
   push:
     branches: [qa/h1-native-reconcile-history]
     paths: [.github/workflows/runner_h1_native_pilot.yml]
@@ -254,6 +258,16 @@ jobs:
           for name in ("manifest.plan.json", "manifest.json", "launcher_evidence.json"):
               if (run / name).exists():
                   shutil.copyfile(run / name, dst / name)
+          raw_dir = dst / "raw"
+          raw_dir.mkdir(exist_ok=True)
+          for pattern in ("sent_h*.csv", "recvpkts_h*.csv", "link_samples.jsonl",
+                          "releases_h*.jsonl", "correlated_traffic.jsonl"):
+              for source in (run / "raw").glob(pattern):
+                  shutil.copyfile(source, raw_dir / source.name)
+          decision_acks = run / "state" / "decision-acks.jsonl"
+          if decision_acks.is_file():
+              shutil.copyfile(decision_acks, dst / decision_acks.name)
+          shutil.copyfile("configs/network/topology_bundle.json", dst / "topology_bundle.json")
           probes_path = run / "state" / "s0_probes.json"
           if probes_path.exists():
               shutil.copyfile(probes_path, dst / probes_path.name)
@@ -340,6 +354,14 @@ jobs:
                   tail = tail.replace(value, "[redacted]")
               (dst / log.name).write_text(tail + "\n")
           PY
+      - name: Validate TC-I01 metrics from raw evidence
+        if: inputs.packet_deadline_s != ''
+        env:
+          PACKET_DEADLINE_S: ${{ inputs.packet_deadline_s }}
+        run: |
+          .venv-runner/bin/python -m testing.scripts.validate_results pilot_evidence \
+            --topology pilot_evidence/topology_bundle.json \
+            --packet-deadline-s="$PACKET_DEADLINE_S"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

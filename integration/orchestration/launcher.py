@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import time
+import traceback
 from urllib.parse import quote
 
 from integration.orchestration.launch_checks import (
@@ -49,6 +50,16 @@ def child_env(*keys):
     keep = {"PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TZ", "LD_LIBRARY_PATH", "PYTHONPATH",
             "VIRTUAL_ENV", "SSL_CERT_FILE", "SSL_CERT_DIR", *keys}
     return {k: v for k, v in os.environ.items() if k in keep}
+
+
+def failureDetail(exc, children, env):
+    """Describe a failed run with secrets masked; call before children are stopped."""
+    text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    for key, value in env.items():
+        if value and key.startswith(("SDN_", "DATA_API_KEY")) and key.endswith(("KEY", "TOKEN", "URL")):
+            text = text.replace(value, "[redacted]")
+    return {"traceback": text[-6000:],
+            "childExitCodes": {name: child.poll() for name, child in children.items()}}
 
 
 @contextmanager
@@ -313,7 +324,8 @@ def execute(args, plan, profile, delivery):
                 if result["status"] == "ok":
                     evidence["last_stage"] = "completed"
                 return result
-            except BaseException:
+            except BaseException as exc:
+                evidence["failure_detail"] = failureDetail(exc, process.children, os.environ)
                 # Check ownership: never modify a pre-existing run or conflicting registration.
                 try:
                     actual = runner_http("GET", run_path)

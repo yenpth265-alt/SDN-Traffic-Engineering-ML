@@ -138,6 +138,11 @@ class Predictor:
     """
     def __init__(self, artifact_path):
         self.model, self.config, self.metadata = load_artifact(artifact_path)
+        # TC-I01: mỗi tick chỉ dự báo 48 mẫu; pool 4 luồng của joblib (n_jobs=4 lưu trong model)
+        # bị tạo rồi hủy mỗi lần predict và tốn nhiều hơn phần tính. Chạy 1 luồng khi suy luận;
+        # không đổi file model, hash hay tham số cây.
+        if hasattr(self.model, "n_jobs"):
+            self.model.n_jobs = 1
         self.last_audit = {}
         self.counts = {"eligible": 0, "native": 0, "fallback": 0, "skipped": 0}
 

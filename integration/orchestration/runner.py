@@ -116,9 +116,10 @@ class DurableAudit:
                 cutoff INTEGER PRIMARY KEY, progress TEXT NOT NULL, outcome TEXT)""")
             db.execute("CREATE TABLE IF NOT EXISTS terminal (status TEXT NOT NULL)")
 
-    def connect(self):
+    def connect(self, durable=True):
         connection = sqlite3.connect(self.filename)
-        connection.execute("PRAGMA synchronous=FULL")
+        # FULL cho bản ghi cần phục hồi; OFF cho checkpoint tiến trình trong tick (TC-I01).
+        connection.execute("PRAGMA synchronous=FULL" if durable else "PRAGMA synchronous=OFF")
         return connection
 
     def _event(self, db, kind, detail):
@@ -154,9 +155,9 @@ class DurableAudit:
                        (cutoff, json.dumps(detail, allow_nan=False)))
             return None
 
-    def progress(self, cutoff, detail):
+    def progress(self, cutoff, detail, durable=False):
         from contextlib import closing
-        with closing(self.connect()) as db, db:
+        with closing(self.connect(durable)) as db, db:
             db.execute("UPDATE ticks SET progress=? WHERE cutoff=? AND outcome IS NULL",
                        (json.dumps(detail, allow_nan=False), cutoff))
 
@@ -330,7 +331,7 @@ class ClosedLoopRunner:
 
         def stage(name, action, *, live=True):
             detail["stage"] = name
-            self.audit.progress(cutoff, detail)
+            self.audit.progress(cutoff, detail, durable=(name == "OPTIMIZATION"))
             if live and self.clock() >= deadline:
                 raise TimeoutError("Tick deadline expired")
             start = self.monotonic()
@@ -383,7 +384,7 @@ class ClosedLoopRunner:
                 require(cutoff_at <= as_of < deadline, "Demand readiness as_of outside tick")
                 detail["snapshot_as_of_utc"] = reply["as_of"]
                 return reply["as_of"]
-            self.sleep(min(.015, max(0., (stop_at - self.clock()).total_seconds())))
+            self.sleep(min(.005, max(0., (stop_at - self.clock()).total_seconds())))
         return None
 
     @staticmethod
@@ -464,7 +465,7 @@ class ClosedLoopRunner:
                     ack["not_found"] += 1
                 finally:
                     ack["http_ms"] += round((self.monotonic() - started) * 1000, 3)
-                pause = min(.01, self.snapshot_wait_s - (self.monotonic() - wait_started),
+                pause = min(.003, self.snapshot_wait_s - (self.monotonic() - wait_started),
                             (deadline - self.clock()).total_seconds())
                 if pause > 0:
                     self.sleep(pause)
@@ -512,7 +513,7 @@ class ClosedLoopRunner:
             detail["stages"].append({"name": name, **info})
             if info.get("decision_batch_id"):
                 detail["decision_batch_id"] = info["decision_batch_id"]
-            self.audit.progress(cutoff, detail)
+            self.audit.progress(cutoff, detail, durable=True)
 
         if self.decision_journal is not None:
             self.optimizer.trace = trace

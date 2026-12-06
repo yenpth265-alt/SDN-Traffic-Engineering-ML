@@ -1,12 +1,14 @@
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from datetime import timedelta
 from hashlib import sha256
 import json
 import os
+import threading
 
 import psycopg2
 from psycopg2 import sql
 from psycopg2.extras import RealDictCursor, execute_values
+from psycopg2.pool import PoolError, ThreadedConnectionPool
 
 
 class Conflict(ValueError):
@@ -17,12 +19,44 @@ class MissingRun(LookupError):
     pass
 
 
+# TC-I01: mở kết nối PostgreSQL mới cho mỗi request tốn vài ms (fork backend + SCRAM),
+# lặp lại hàng chục lần mỗi tick. Giữ kết nối trong pool theo URL; mỗi request vẫn là
+# một transaction riêng (commit/rollback như cũ, SET LOCAL và xact lock không vượt transaction).
+_POOL_MAX = max(1, int(os.environ.get("SDN_DATABASE_POOL_MAX", "16")))
+_POOLS = {}
+_POOLS_LOCK = threading.Lock()
+
+
+def _pool(url):
+    with _POOLS_LOCK:
+        pool = _POOLS.get(url)
+        if pool is None:
+            pool = _POOLS[url] = ThreadedConnectionPool(0, _POOL_MAX, url, connect_timeout=5)
+        return pool
+
+
 @contextmanager
 def transaction():
-    with closing(psycopg2.connect(os.environ["SDN_DATABASE_URL"], connect_timeout=5)) as conn:
+    url = os.environ["SDN_DATABASE_URL"]
+    pool = _pool(url)
+    try:
+        conn, pooled = pool.getconn(), True
+    except PoolError:
+        # Pool đầy: dùng kết nối tạm như trước, không chặn request.
+        conn, pooled = psycopg2.connect(url, connect_timeout=5), False
+    discard = False
+    try:
         with conn, conn.cursor(cursor_factory=RealDictCursor) as cursor:
             cursor.execute("SET LOCAL TIME ZONE 'UTC'")
             yield cursor
+    except (psycopg2.OperationalError, psycopg2.InterfaceError):
+        discard = True
+        raise
+    finally:
+        if pooled:
+            pool.putconn(conn, close=discard or bool(conn.closed))
+        else:
+            conn.close()
 
 
 def lock_run(cursor, run_id):

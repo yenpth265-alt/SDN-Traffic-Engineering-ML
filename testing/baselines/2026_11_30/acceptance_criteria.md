@@ -29,7 +29,7 @@
 | AC-R02 | Runner | readiness gate before launch/tick, first cutoff≥30, skip audit, deadline, lock/recovery, close only all outboxes drained | Runner tests; TC-I01 | UNIT_PASS; LIVE_PENDING; owner tick policy |
 | AC-E01 | QA/Eval | trace raw with hash, recompute unique loss/goodput/MLU coverage; invalid infra distinguished from degraded method | test_benchmark_tools / raw | UNIT_PASS; live raw pending |
 | AC-E02 | QA/Eval | same test schedule/config, method matrix, paired CI independent schedule, separate faults, retain failed executions | locked protocol + run_order + raw results | NOT_RUN |
-| AC-I01 | All | TC-I01 full register→actual network→DB→ML→G0→OVS→DB→metrics→terminal no gaps | real shared baseline full run | NOT_RUN_LIVE |
+| AC-I01 | All | TC-I01 full register→actual network→DB→ML→G0→OVS→DB→metrics→terminal no gaps | real shared baseline full run | PASS_LIVE 06/12 (TC-I01, main@6a83e5b, run 47612935023) |
 | AC-I02 | All | causal snapshot, M1–M3 future-invariant, data not backfilled; M4 only oracle | SQL + predictor TC-I02 | PASS_CONTRACT; M4 live pending |
 | AC-I03 | All | warm-up map traffic160=measurement100, H5→240 (SQL regression), H1→48 deployment | SQL check + ML handoff | PASS_CONTRACT |
 | AC-I04 | All | version/expired/replay invariants; decision and routing order; actual [2,1,47] | SQL read-back | PASS_CONTRACT |

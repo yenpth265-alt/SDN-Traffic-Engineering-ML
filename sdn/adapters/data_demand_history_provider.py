@@ -70,6 +70,10 @@ class DataDemandHistoryConfig:
     api_key: Optional[str] = None
     timeout_s: float = 1.0
     format_name: str = "sdn"
+    # TC-I01: khi tick liên tiếp (cutoff tăng đúng 1 bin) và cửa sổ trước đã đủ/VALID,
+    # chỉ lấy bin mới từ Data rồi ghép với các bin đã kiểm tra. Data vẫn đối chiếu toàn bộ
+    # lịch sử khi nhận Snapshot, nên mọi sai lệch đều bị từ chối (fail-closed).
+    incremental_fetch: bool = True
 
     def __post_init__(self) -> None:
         if self.timeout_s <= 0:
@@ -201,6 +205,7 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
         history_cutoff_utc: str,
         snapshot_as_of_utc: str,
         lookback_L: int,
+        _allow_incremental: bool = True,
     ) -> tuple[DemandObservationRecord, ...]:
         """
         Fetch causal demand history for `[cutoff - lookback_L, cutoff)` from Data API v1.
@@ -244,12 +249,18 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
 
         norm_cutoff = format_utc_timestamp(cutoff_dt)
         norm_as_of = format_utc_timestamp(as_of_dt)
+        incremental_base = (
+            self._incremental_base(run_id, cutoff_dt, int(lookback_L))
+            if _allow_incremental and self._config.incremental_fetch
+            else None
+        )
+        query_lookback = 1 if incremental_base is not None else int(lookback_L)
         encoded_run_id = urllib.parse.quote(run_id, safe="")
         query = urllib.parse.urlencode(
             {
                 "cutoff": norm_cutoff,
                 "as_of": norm_as_of,
-                "lookback": int(lookback_L),
+                "lookback": query_lookback,
                 "format": self._config.format_name,
             }
         )
@@ -317,7 +328,7 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
             previous_wire_rows = self._validated_wire_rows.get(run_id, {})
         validated_wire_rows: dict[str, DemandObservationRecord] = {}
 
-        window_start_bound = cutoff_dt - timedelta(seconds=lookback_L)
+        window_start_bound = cutoff_dt - timedelta(seconds=query_lookback)
         bin_duration = timedelta(seconds=1)
         parsed_timestamps: dict[str, datetime] = {}
 
@@ -429,6 +440,20 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
             validated_wire_rows[wire_key] = rec
             ordered_records.append(rec)
 
+        if incremental_base is not None:
+            merged = self._merge_incremental(incremental_base, ordered_records, cutoff_dt, int(lookback_L))
+            if merged is None:
+                # Bin mới thiếu/không hợp lệ hoặc lệch nhóm luồng: đọc lại đủ cửa sổ như trước.
+                return self.fetch_demand_history(
+                    run_id,
+                    history_cutoff_utc=history_cutoff_utc,
+                    snapshot_as_of_utc=snapshot_as_of_utc,
+                    lookback_L=lookback_L,
+                    _allow_incremental=False,
+                )
+            ordered_records = merged
+            validated_wire_rows = previous_wire_rows
+
         result_tuple = tuple(ordered_records)
         now_utc = _utc_now_rfc3339()
         with self._lock:
@@ -440,6 +465,10 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
                 "lookback_L": int(lookback_L),
                 "row_count": len(result_tuple),
                 "fetched_at_utc": now_utc,
+                # Ghép tăng dần chỉ xảy ra khi cửa sổ trước đủ và bin mới đủ/VALID.
+                "complete": (incremental_base is not None
+                             or self._is_complete_window(result_tuple, cutoff_dt, int(lookback_L))),
+                "incremental": incremental_base is not None,
             }
             self._is_healthy = True
             self._last_error = None
@@ -448,6 +477,72 @@ class DataAPIDemandHistoryProvider(DemandHistoryProviderProtocol):
             self._last_fetch_utc = now_utc
             self._fetch_count += 1
         return result_tuple
+
+    @staticmethod
+    def _is_complete_window(
+        records: Sequence[DemandObservationRecord], cutoff_dt: datetime, lookback_L: int
+    ) -> bool:
+        """True khi cửa sổ đủ mọi (luồng, bin), mọi dòng valid và đúng các bin [cutoff-L, cutoff)."""
+        if not records:
+            return False
+        flows = {r.flow_group_id for r in records}
+        expected_starts = {
+            format_utc_timestamp(cutoff_dt - timedelta(seconds=k)) for k in range(1, lookback_L + 1)
+        }
+        keys = {(r.flow_group_id, r.window_start_utc) for r in records}
+        return (
+            len(records) == len(flows) * lookback_L
+            and len(keys) == len(records)
+            and all(r.valid and r.requested_mbps is not None for r in records)
+            and {format_utc_timestamp(parse_utc_timestamp(r.window_start_utc)) for r in records} == expected_starts
+        )
+
+    def _incremental_base(
+        self, run_id: str, cutoff_dt: datetime, lookback_L: int
+    ) -> Optional[tuple[DemandObservationRecord, ...]]:
+        """Cửa sổ trước dùng lại được khi: cùng L, cutoff trước đúng cutoff-1 giây, cửa sổ trước đủ/VALID."""
+        with self._lock:
+            last = self._last_query_by_run.get(run_id)
+            previous = self._cached_by_run.get(run_id)
+        if not last or not previous or not last.get("complete") or last.get("lookback_L") != lookback_L:
+            return None
+        try:
+            previous_cutoff = parse_utc_timestamp(last["cutoff"])
+        except Exception:
+            return None
+        if cutoff_dt - previous_cutoff != timedelta(seconds=1):
+            return None
+        return previous
+
+    @staticmethod
+    def _merge_incremental(
+        previous: Sequence[DemandObservationRecord],
+        new_rows: Sequence[DemandObservationRecord],
+        cutoff_dt: datetime,
+        lookback_L: int,
+    ) -> Optional[list[DemandObservationRecord]]:
+        """Bỏ bin cũ nhất, thêm bin mới; trả None nếu bin mới không đủ/VALID cho đúng các luồng cũ."""
+        flows = {r.flow_group_id for r in previous}
+        new_start = format_utc_timestamp(cutoff_dt - timedelta(seconds=1))
+        if (
+            len(new_rows) != len(flows)
+            or {r.flow_group_id for r in new_rows} != flows
+            or any(format_utc_timestamp(parse_utc_timestamp(r.window_start_utc)) != new_start for r in new_rows)
+            or not all(r.valid and r.requested_mbps is not None for r in new_rows)
+        ):
+            return None
+        new_bins = {r.bin_index for r in new_rows}
+        if len(new_bins) != 1:
+            return None
+        new_bin = next(iter(new_bins))
+        if new_bin != max(r.bin_index for r in previous) + 1:
+            return None
+        # So sánh số nguyên bin_index, không parse lại 1.440 timestamp mỗi tick.
+        kept = [r for r in previous if r.bin_index > new_bin - lookback_L]
+        merged = kept + list(new_rows)
+        if len(merged) != len(flows) * lookback_L:
+            return None
+        return merged
 
     def get_observations(self, run_id: str) -> Sequence[DemandObservationRecord]:
         """Return the last validated causal observation window fetched for `run_id` (fail-closed empty if none)."""

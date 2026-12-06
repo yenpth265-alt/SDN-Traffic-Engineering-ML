@@ -21,6 +21,11 @@ on:
         description: Locked packet cohort deadline in seconds for loss and goodput validation
         required: false
         type: string
+      qualified_cpu_models:
+        description: "D-02 phương án A: danh sách CPU được QA duyệt cho nghiệm thu, cách nhau bởi dấu ';' (để trống = không kiểm tra)"
+        required: false
+        type: string
+        default: ''
   push:
     branches: [qa/h1-native-reconcile-history]
     paths: [.github/workflows/runner_h1_native_pilot.yml]
@@ -60,6 +65,24 @@ jobs:
         shell: bash
         working-directory: candidate
     steps:
+      - name: Check acceptance host (D-02 option A)
+        if: ${{ inputs.qualified_cpu_models != '' }}
+        working-directory: .
+        env:
+          QUALIFIED_CPU_MODELS: ${{ inputs.qualified_cpu_models }}
+        run: |
+          model="$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')"
+          echo "cpu_model=${model}"
+          IFS=';' read -ra allowed <<< "${QUALIFIED_CPU_MODELS}"
+          for item in "${allowed[@]}"; do
+            item="$(echo "${item}" | sed 's/^ *//; s/ *$//')"
+            if [ -n "${item}" ] && [ "${model}" = "${item}" ]; then
+              echo "ACCEPTANCE_HOST_QUALIFIED"
+              exit 0
+            fi
+          done
+          echo "::error::ENVIRONMENT_NOT_QUALIFIED: ${model} không thuộc danh sách CPU QA duyệt; lượt này không dùng để nghiệm thu."
+          exit 1
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.candidate || github.sha }}
@@ -125,6 +148,7 @@ jobs:
           migrations = (
               "schema_postgresql_dbeaver.sql", "002_online_routing.sql",
               "003_forecast_measurement_origin.sql", "004_decision_tick_order.sql",
+              "005_demand_history_window_index.sql",
           )
           with closing(psycopg2.connect(writer)) as db:
               db.autocommit = True
@@ -132,7 +156,7 @@ jobs:
                   for migration in migrations:
                       cur.execute((Path("data/schemas") / migration).read_text())
                   cur.execute("SELECT version FROM public.schema_migrations ORDER BY version")
-                  assert cur.fetchall() == [(1,), (2,), (3,), (4,)]
+                  assert cur.fetchall() == [(1,), (2,), (3,), (4,), (5,)]
                   cur.execute("REVOKE ALL ON SCHEMA public FROM PUBLIC")
                   cur.execute("GRANT USAGE ON SCHEMA public TO pilot_reader")
                   cur.execute("GRANT SELECT ON ALL TABLES IN SCHEMA public TO pilot_reader")

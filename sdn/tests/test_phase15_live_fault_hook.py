@@ -52,3 +52,14 @@ def test_p15_fault_hook_fires_once_and_auto_disarms(monkeypatch) -> None:
     assert fired is not None and fired["fault_id"] == "F11"
     assert drv._consume_test_only_fault("FLOW_MOD", dpid=1, phase=SwitchPhaseTag.PRIMARY_SOURCE_EDGE, flow_group_id="0x104") is None
     assert len(drv.get_test_only_fault_log()) == 1
+
+
+def test_p15_fault_hook_logs_fired_event(monkeypatch, caplog) -> None:
+    monkeypatch.setenv("SDN_TEST_ONLY_FAULT_ENABLE", "1")
+    monkeypatch.setenv("SDN_TEST_ONLY_FAULT_SPEC", json.dumps({"fault_id": "F10", "fault_seed": 7}))
+    topo = TopologyRegistry.from_bundle_file(BUNDLE_PATH, csv_config_dir=CSV_DIR)
+    drv = RyuOpenFlowDriver(topo)
+    with caplog.at_level("WARNING"):
+        fired = drv._consume_test_only_fault("FLOW_MOD", dpid=1, phase=SwitchPhaseTag.PRIMARY_SOURCE_EDGE, flow_group_id="0x103")
+    assert fired is not None
+    assert sum("TEST_ONLY_FAULT_FIRED" in m and '"fault_id": "F10"' in m for m in caplog.messages) == 1

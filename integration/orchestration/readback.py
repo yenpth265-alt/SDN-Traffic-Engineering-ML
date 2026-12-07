@@ -1,4 +1,5 @@
 """Read-only PostgreSQL evidence and exact replay (no generated probe records)."""
+from collections import Counter
 from contextlib import contextmanager, closing
 import json
 from datetime import timedelta
@@ -190,7 +191,9 @@ def verify_control(run, topology, journal_file, sdn_http):
                             "SDN actual path differs from Data ApplyResult")
             results[batch_id] = {"response": result.response_status, "state_version": result.response_state_version,
                                  "applied": sum(r.status == "APPLIED" for r in result.rows),
-                                 "kept": sum(r.status == "KEPT" for r in result.rows)}
+                                 "kept": sum(r.status == "KEPT" for r in result.rows),
+                                 "rows": dict(Counter(r.status for r in result.rows)),
+                                 "reasons": sorted({r.reason for r in result.rows if r.reason})}
         return {"ready_forecasts": forecast_count, "decision_batches": len(batches), "apply_results": results,
                 "control_observed": bool(batches), "status": "VERIFIED" if batches else "NOT_OBSERVED"}
 

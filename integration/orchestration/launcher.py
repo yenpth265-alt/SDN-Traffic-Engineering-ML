@@ -19,6 +19,8 @@ from urllib.parse import quote
 from integration.orchestration.launch_checks import (
     ack_count, local_endpoints, register_run, s0_rules_ready, verify_registered, verify_sdn,
 )
+from integration.orchestration.fault_lane import faultEnv
+from integration.orchestration.fault_lane import faultEnv
 from integration.orchestration.network_delivery import prepare_network_delivery
 from integration.orchestration.preflight import ROLE_KEYS, evaluate_sdn_health
 from integration.orchestration.run_manifest import (
@@ -269,6 +271,10 @@ def execute(args, plan, profile, delivery):
                 )
                 if os.environ.get("PILOT_PROFILE_SDN_GC") == "enabled":
                     sdn_env["SDN_GC_TRACE_FILE"] = str((state / "sdn_gc.csv").resolve())
+                fault = faultEnv(os.environ)
+                if fault:
+                    sdn_env.update(fault)
+                    evidence["fault_lane"] = json.loads(fault["SDN_TEST_ONLY_FAULT_SPEC"])
                 if os.environ.get("PILOT_FREEZE_SDN_GC") == "enabled":
                     sdn_env["SDN_GC_FREEZE"] = "1"
                 process.start("sdn", [args.sdn_manager, "--ofp-tcp-listen-port", "6633", "sdn.apps.ryu_s0_app"], sdn_env)

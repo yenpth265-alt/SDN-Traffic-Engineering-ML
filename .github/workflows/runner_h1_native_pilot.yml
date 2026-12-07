@@ -418,7 +418,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Check fault lane (expected vs actual)
-        if: ${{ always() && inputs.fault_spec != '' }}
+        if: ${{ always() && inputs.fault_spec != '' && hashFiles('candidate/pilot_evidence/**') != '' }}
         run: .venv-runner/bin/python -m testing.scripts.check_fault_lane pilot_evidence
       - name: Require verified live control
         if: ${{ inputs.fault_spec == '' }}

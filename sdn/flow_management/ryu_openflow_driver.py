@@ -14,6 +14,8 @@ probe confirmation before returning `counter_or_probe_ok=True`.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from json import dumps as _json_dumps
+import logging as _logging
 import threading
 import time
 from typing import Any, Callable, Mapping, Optional, Sequence
@@ -324,6 +326,7 @@ class RyuOpenFlowDriver(SwitchDriverProtocol):
                     "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
                 }
                 self._test_only_fault_log.append(entry)
+                _logging.getLogger(__name__).warning("TEST_ONLY_FAULT_FIRED %s", _json_dumps(entry, sort_keys=True))
                 return dict(spec)
 
             if int(spec.get("remaining_triggers", 0)) <= 0:
@@ -347,6 +350,7 @@ class RyuOpenFlowDriver(SwitchDriverProtocol):
                 "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
             }
             self._test_only_fault_log.append(entry)
+            _logging.getLogger(__name__).warning("TEST_ONLY_FAULT_FIRED %s", _json_dumps(entry, sort_keys=True))
             return dict(spec)
 
     def set_verification_budget_deadline(

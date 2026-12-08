@@ -248,6 +248,9 @@ def create_plan(root, *, profile, method_id, seed, schedule_file, schedule_id,
                 "config_files": paths, "config_hash_inputs": spec, "runtime_profile": paths[-1],
                 "run_started_at_utc": None, "traffic_started_at_utc": None, "measurement_started_at_utc": None,
                 "origin_state": "UNBOUND", "gate": "G2_PREPARATION_ONLY"}
+    calibration = read_yaml(root / runtime["optimization_config"]).get("calibration_version")
+    if calibration:
+        manifest["calibration_version"] = spec["calibration_version"] = calibration
     directory = root / run_dir
     directory.mkdir(parents=True, exist_ok=False)
     (directory / "raw").mkdir()
@@ -272,6 +275,9 @@ def validate_plan(root, manifest):
             "Runtime/config file binding mismatch")
     require(manifest["config_hash"] == compute_run_hash(root, manifest), "Run config_hash mismatch")
     spec = manifest["config_hash_inputs"]
+    calibration = read_yaml(root / template["optimization_config"]).get("calibration_version")
+    require(manifest.get("calibration_version") == spec.get("calibration_version") == calibration,
+            "Calibration version differs from the pinned optimizer config")
     for field in ("baseline_commit", "git_commit", "method_id", "mode", "execution_mode", "schedule_id", "seed",
                   "schedule_sha256", "parent_family_id", "split", "topology_hash", "network_config_hash",
                   "config_version", "phases", "profile", "delta_s", "model_sha256", "ml_config_hash",

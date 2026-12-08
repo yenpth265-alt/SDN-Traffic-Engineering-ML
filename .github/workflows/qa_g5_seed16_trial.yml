@@ -1,0 +1,177 @@
+name: QA G5 S1_seed16 trial block
+
+on:
+  push:
+    branches: [qa/g5-s1-seed16-block]
+    paths:
+      - .github/workflows/qa_g5_seed16_trial.yml
+      - testing/scripts/g5_seed16_trial.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-g5-s1-seed16
+  cancel-in-progress: false
+
+jobs:
+  block:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pilot_admin
+          POSTGRES_PASSWORD: disposable_ci_bootstrap
+          POSTGRES_DB: postgres
+        ports: ['127.0.0.1:35432:5432']
+        options: >-
+          --health-cmd "pg_isready -U pilot_admin -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CANDIDATE: ${{ github.sha }}
+      DATA_URL: http://172.31.240.1:8000
+      SDN_URL: http://127.0.0.1:18080
+      PYTHONUNBUFFERED: '1'
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - name: Verify the D-02 host and record its fingerprint
+        run: |
+          mkdir -p g5-evidence
+          lscpu > g5-evidence/host.txt
+          uname -a >> g5-evidence/host.txt
+          model="$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')"
+          case "$model" in
+            'AMD EPYC 9V45 96-Core Processor'|'Intel(R) Xeon(R) 6975P-C') echo "D02_QUALIFIED $model" ;;
+            *) echo "::error::ENVIRONMENT_NOT_QUALIFIED: $model"; exit 1 ;;
+          esac
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check source and native datapath
+        run: |
+          [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          git diff --quiet HEAD --
+          git rev-parse HEAD 'HEAD^{tree}'
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends mininet openvswitch-switch python3-yaml iproute2 iputils-ping
+          sudo modprobe openvswitch
+          sudo systemctl start openvswitch-switch
+          sudo ovs-vsctl --version
+          sudo mn --version
+          sudo ovs-vsctl add-br pilot-probe
+          trap 'sudo ovs-vsctl --if-exists del-br pilot-probe' EXIT
+          sudo ovs-ofctl -O OpenFlow13 show pilot-probe
+          /usr/bin/python3 -c 'import mininet.net, yaml'
+      - name: Install pinned Runner and controller dependencies
+        run: |
+          python -m venv .venv-runner
+          python -m venv .venv-data
+          python -m venv .venv-sdn
+          .venv-runner/bin/python -m pip install --disable-pip-version-check -q -r integration/requirements-runner.txt packaging
+          .venv-data/bin/python -m pip install --disable-pip-version-check -q -r requirements-online.txt
+          .venv-sdn/bin/python -m pip install --disable-pip-version-check -q -r sdn/requirements-osken.txt
+          .venv-sdn/bin/osken-manager --help > /dev/null
+      - name: Initialize PostgreSQL and import producer catalog
+        run: |
+          .venv-runner/bin/python - <<'PY'
+          from contextlib import closing
+          from pathlib import Path
+          import os
+          import re
+          import secrets
+          import shutil
+          import sys
+          import types
+          import zipfile
+
+          import psycopg2
+
+          host = "127.0.0.1:35432"
+          writer_pw, reader_pw = (secrets.token_hex(24) for _ in range(2))
+          for value in (writer_pw, reader_pw):
+              print(f"::add-mask::{value}")
+          admin = f"postgresql://pilot_admin:disposable_ci_bootstrap@{host}/postgres"
+          writer = f"postgresql://pilot_writer:{writer_pw}@{host}/pilot"
+          reader = f"postgresql://pilot_reader:{reader_pw}@{host}/pilot"
+          with closing(psycopg2.connect(admin)) as db:
+              db.autocommit = True
+              with db.cursor() as cur:
+                  cur.execute("CREATE ROLE pilot_writer LOGIN PASSWORD %s", (writer_pw,))
+                  cur.execute("CREATE ROLE pilot_reader LOGIN PASSWORD %s", (reader_pw,))
+                  cur.execute("CREATE DATABASE pilot OWNER pilot_writer")
+                  cur.execute("ALTER ROLE pilot_reader SET default_transaction_read_only = on")
+          migrations = (
+              "schema_postgresql_dbeaver.sql", "002_online_routing.sql",
+              "003_forecast_measurement_origin.sql", "004_decision_tick_order.sql",
+              "005_demand_history_window_index.sql",
+          )
+          with closing(psycopg2.connect(writer)) as db:
+              db.autocommit = True
+              with db.cursor() as cur:
+                  for migration in migrations:
+                      cur.execute((Path("data/schemas") / migration).read_text())
+                  cur.execute("SELECT version FROM public.schema_migrations ORDER BY version")
+                  assert cur.fetchall() == [(1,), (2,), (3,), (4,), (5,)]
+                  cur.execute("REVOKE ALL ON SCHEMA public FROM PUBLIC")
+                  cur.execute("GRANT USAGE ON SCHEMA public TO pilot_reader")
+                  cur.execute("GRANT SELECT ON ALL TABLES IN SCHEMA public TO pilot_reader")
+          print("PostgreSQL migrations 001–005 verified")
+
+          # Reuse the actual loaders with this VM's DSN in place of interactive prompts.
+          ingestion = Path("data/ingestion").resolve()
+          sys.path.insert(0, str(ingestion))
+          for name in ("load_topology", "load_links_flows", "load_paths", "load_schedules", "load_demand_plan"):
+              path = ingestion / f"{name}.py"
+              module = types.ModuleType(name)
+              module.__file__ = str(path)
+              module.ci_dsn = writer
+              sys.modules[name] = module
+              source = path.read_text()
+              if name != "load_demand_plan":
+                  pattern = r"psycopg2\.connect\(\n.*?\n[ ]*\)"
+                  source, count = re.subn(pattern, "psycopg2.connect(ci_dsn)", source, count=1, flags=re.S)
+                  assert count == 1, name
+              if name == "load_topology":
+                  old = 'if cur.fetchone() != (data["topology_version"], data["topology_hash"], raw_data):'
+                  new = ('persisted = cur.fetchone()\n            '
+                         'if (persisted[:2] + (bytes(persisted[2]),)) != '
+                         '(data["topology_version"], data["topology_hash"], raw_data):')
+                  assert source.count(old) == 1
+                  source = source.replace(old, new)
+              exec(compile(source, str(path), "exec"), module.__dict__)
+              if name in {"load_schedules", "load_demand_plan"}:
+                  module.main()
+
+          out = Path("experiments/scenarios/demand_plan.csv")
+          out.parent.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile("network/traffic_schedules/demand_plan.zip") as bundle:
+              with bundle.open("demand_plan.csv") as src, out.open("xb") as dest:
+                  shutil.copyfileobj(src, dest)
+          env = {"SDN_DATABASE_URL": writer, "SDN_QA_READBACK_DATABASE_URL": reader}
+          for key in ("DATA_API_KEY", "SDN_RUNNER_KEY", "SDN_READER_KEY", "SDN_ML_KEY",
+                      "SDN_OPTIMIZATION_KEY", "SDN_SDN_KEY", "SDN_NORTHBOUND_TOKEN"):
+              env[key] = secrets.token_hex(24)
+          with Path(os.environ["GITHUB_ENV"]).open("a") as dst:
+              for key, value in env.items():
+                  print(f"::add-mask::{value}")
+                  dst.write(f"{key}={value}\n")
+          PY
+      - name: Execute the five-method trial on the same host
+        run: .venv-runner/bin/python -u -m testing.scripts.g5_seed16_trial
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g5-s1-seed16-m0-m4-raw
+          path: candidate/g5-evidence/
+          if-no-files-found: error
+          retention-days: 30

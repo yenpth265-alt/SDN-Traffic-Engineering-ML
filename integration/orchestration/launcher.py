@@ -216,6 +216,8 @@ def execute(args, plan, profile, delivery):
     evidence["origins"] = {k: manifest[k] for k in ("run_started_at_utc", "traffic_started_at_utc", "measurement_started_at_utc")}
     run = manifest_to_run(manifest, topology, selected, git_commit=plan["git_commit"], config_version=plan["config_version"])
     runner, runner_state = build_runner(run, profile, topology)
+    if getattr(runner, "runtime_fault", None):
+        evidence["runtime_fault"] = runner.runtime_fault
     runner_http = JsonHTTP(profile["data_base_url"], {"X-API-Key": os.environ["SDN_RUNNER_KEY"]}, 3)
     network_http = JsonHTTP(profile["data_base_url"], {"X-API-Key": delivery["env"]["DATA_API_KEY"]}, 3)
     sdn_http = JsonHTTP(profile["sdn_base_url"], {"X-SDN-Token": os.environ["SDN_NORTHBOUND_TOKEN"]}, 2)

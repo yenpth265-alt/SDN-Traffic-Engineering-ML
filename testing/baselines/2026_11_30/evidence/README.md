@@ -7,3 +7,4 @@
 - G2–G6 live vẫn pending; PASS_SYSTEM=false. Không có bí mật hoặc khóa thực trong bằng chứng.
 
 - [TC-M05 local pytest output](tc_m05_local_20261130.log): 1 collected, 1 passed, 22.40 s, Python 3.11.15 on Windows. User-supplied terminal evidence; separate from commit-pinned GitHub CI. Does not establish PostgreSQL READY or live execution.
+- [F08 timeout mô phỏng — PASS_LIVE](tc_f05_f08_live_20261208.md#f08--pass_live-cho-ca-timeout-mô-phỏng): hai pilot H1/M3 đủ chuẩn D-02 trên `8075387`, kèm kết quả audit và read-back PostgreSQL từ run 48100842193.

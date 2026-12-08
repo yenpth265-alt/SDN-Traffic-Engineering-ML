@@ -52,14 +52,17 @@ def test_f05_pass_and_fail():
     assert not all(labels(evaluateRuntime(applied, OK, {"data_status": "ok"}, [])).values())
 
 
+TIMEOUT = {"solver_status": "Timeout", "status": "KEPT", "reason": "NO_SOLUTION",
+           "changed_flows_count": 0, "decision_batch_id": "batch"}
+READ_BACK_KEPT = {"batch": {"applied": 0, "rows": {"KEPT": 48}}}
+
+
 @pytest.mark.parametrize("optimizer, execution_status, apply_results, expected", [
-    ([{"solver_status": "Timeout", "status": "KEPT", "reason": "NO_SOLUTION", "changed_flows_count": 0}],
-     "FINALIZED", {}, True),
-    ([{"solver_status": "Optimal", "status": "KEPT"}], "FINALIZED", {}, False),
-    ([{"solver_status": "Timeout", "status": "APPLY_REQUESTED", "changed_flows_count": 1}],
-     "FINALIZED", {"batch": {"response": "APPLIED", "applied": 1}}, False),
-    ([{"solver_status": "Timeout", "status": "KEPT", "reason": "NO_SOLUTION", "changed_flows_count": 0}],
-     "FAILED", {}, False),
+    ([TIMEOUT], "FINALIZED", READ_BACK_KEPT, True),
+    ([{**TIMEOUT, "solver_status": "Optimal"}], "FINALIZED", READ_BACK_KEPT, False),
+    ([TIMEOUT], "FINALIZED", {"batch": {"applied": 1, "rows": {"KEPT": 47, "APPLIED": 1}}}, False),
+    ([TIMEOUT], "FINALIZED", {}, False),
+    ([TIMEOUT], "FAILED", READ_BACK_KEPT, False),
     ([], "FINALIZED", {}, False),
 ])
 def test_f08_needs_timeout_without_apply_and_clean_finish(optimizer, execution_status, apply_results, expected):

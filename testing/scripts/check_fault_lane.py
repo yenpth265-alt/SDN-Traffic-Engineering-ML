@@ -91,9 +91,13 @@ def evaluateRuntime(evidence, status, summary, optimizer):
         add("F08: solver timeouts kept routes without a changed flow",
             all(r.get("status") == "KEPT" and r.get("reason") == "NO_SOLUTION"
                 and r.get("changed_flows_count") == 0 for r in timeouts), "")
-        add("F08: no solve completed with another outcome and no apply was recorded",
+        add("F08: every timeout decision was read back as a no-op",
+            all(r.get("decision_batch_id") in batches for r in timeouts)
+            and all(b.get("applied") == 0 and b.get("rows") == {"KEPT": 48} for b in batches.values()),
+            f"read_back_batches={len(batches)}")
+        add("F08: no solve completed with another outcome and no route change was requested",
             all(r.get("solver_status") in (None, "NotRun", "Timeout") and r.get("status") != "APPLY_REQUESTED"
-                for r in optimizer) and not batches, f"apply_batches={len(batches)}")
+                for r in optimizer), "")
     return results
 
 

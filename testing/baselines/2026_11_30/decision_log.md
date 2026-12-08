@@ -128,3 +128,17 @@ Xem [signoff_records.json](signoff_records.json) và [signoff_review.md](signoff
 ### Nghiệm thu F08 — 08/12/2026
 
 - **F08: PASS_LIVE** cho timeout mô phỏng không có nghiệm khả thi. Runner/QA Thanh Nguyen Duc (`ndtchumoa`) chốt trên `main@80753870a3920a79721fb4c12311b777c72c6abb`, [run 48100842193](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48100842193). Cả hai pilot đủ chuẩn D-02 đều ghi 328 timeout với `KEPT / NO_SOLUTION`, read-back đủ 48 luồng giữ nguyên cho mỗi batch và 0 luồng đổi tuyến. [Hồ sơ F08](evidence/tc_f05_f08_live_20261208.md#f08--pass_live-cho-ca-timeout-mô-phỏng)
+
+### Hồi quy H1/M3 sau F08 — 09/12/2026
+
+- [Run 48111526498](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48111526498) kiểm thử `main@2307ed2aa8ad5540bc32f6198ca3c9eee0cc7e38` trong chế độ H1/M3 chuẩn trên lịch `S1_seed11`. Cả 2 pilot đủ chuẩn D-02 đều qua gate vòng kín và thời gian, read-back `VERIFIED`, Data `ok` và validator dữ liệu thô `VALID` với độ phủ packet/fabric 100%. Mỗi pilot xác nhận 16 lượt đổi tuyến.
+- Pilot 1: 326 Forecast READY / 322 DecisionBatch. [Job](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48111526498/job/147637563538) · [Artifact](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48111526498/artifacts/16190499243)
+- Pilot 2: 328 Forecast READY / 326 DecisionBatch. [Job](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48111526498/job/147646232803) · [Artifact](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48111526498/artifacts/16190664974)
+- Pilot 2 ở attempt 1 dừng do CPU AMD EPYC 9V74 ngoài danh sách đã duyệt. Lượt chạy lại trên AMD EPYC 9V45 đạt. [Job bị loại](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48111526498/job/147637564425)
+- PR #52 bổ sung kiểm thử và tài liệu QA trên `main@0f12409`. CI đúng commit đạt 495 ca. [CI 48113338339](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48113338339)
+
+### Đối chiếu nguồn lịch cho G3/G5 — 09/12/2026
+
+- `demand_plan.zip` có SHA-256 `25efaa3679ad921fd7bdd55beee5b07bbdd957ae759a85bb5e790f1485c5cf4c`, khớp provenance model H1. Kiểm tra đủ 120 lịch trên 6 scenario, gồm 60 train, 30 validation và 30 test. Mỗi lịch đủ 420 bin × 48 luồng, không trùng ô. Fingerprint chỉ gồm giá trị nhu cầu theo thứ tự bin và flow ID, bỏ tên lịch và thời điểm tuyệt đối. Kết quả không trùng fingerprint hoặc seed giữa các split.
+- Hash seed manifest trong provenance khớp bản CRLF của `configs/experiments/runner_manifest.json` tại [commit 13097d3](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/blob/13097d38a9f3a1d8b3a486d136619fe83e50a134/configs/experiments/runner_manifest.json). Cả 20 phân bổ seed/split bằng manifest hiện tại. CSV không có trường `parent_family_id`. Network cần cung cấp xác nhận độc lập của các họ lịch trước khi Runner/QA khóa tập benchmark.
+- Kiểm tra tạo ma trận với lịch test `S1_seed16` cho đủ M0–M4, cùng hash lịch và không có ca fault. Đây là kiểm tra bước lập ma trận. Runner/QA chốt tập lịch, thứ tự và số lượt lặp sau khi đủ điều kiện mở G5.

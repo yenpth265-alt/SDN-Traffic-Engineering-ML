@@ -34,8 +34,7 @@ def describe(directory, qualified):
             solver = {}
             for r in optimizer:
                 solver[r.get("solver_status")] = solver.get(r.get("solver_status"), 0) + 1
-            hit = any(k not in ("Optimal", None) for k in solver)
-            effect = f"solver_status={solver}" + ("" if hit else " -> NOT_EXERCISED (no timeout/feasible-only result)")
+            effect = f"solver_status={solver}" + ("" if solver.get("Timeout") else " -> NOT_EXERCISED (no timeout)")
     cpu = summary.get("cpu_model")
     batches = (evidence.get("control") or {}).get("apply_results", {})
     faulted = {n: b.get("response") for n, b in batches.items() if b.get("response") != "APPLIED" or set(b.get("rows", {})) - {"APPLIED", "KEPT"}}

@@ -257,6 +257,8 @@ def run_planner(
     hold_down_overrides: Mapping[str, Any] | None = None,
     tick_id: int | str | None = None,
     tick_at_utc: str | None = None,
+    *,
+    test_only_solver_timeout: bool = False,
 ) -> dict[str, Any]:
     topology = (
         dict(topology_override)
@@ -439,6 +441,7 @@ def run_planner(
         routing_state=routes,
         locked_groups=locked_groups,
         config=merged_config,
+        test_only_timeout=test_only_solver_timeout,
     )
 
     if status not in ["Optimal", "Feasible"]:
@@ -543,8 +546,15 @@ def run_planner(
 
 
 class OptimizationController:
-    def __init__(self, config: Mapping[str, Any], topology_override: Mapping[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        config: Mapping[str, Any],
+        topology_override: Mapping[str, Any] | None = None,
+        *,
+        test_only_solver_timeout: bool = False,
+    ) -> None:
         self.config = dict(config)
+        self._test_only_solver_timeout = test_only_solver_timeout
         self.topology = (
             dict(topology_override)
             if topology_override is not None
@@ -639,6 +649,7 @@ class OptimizationController:
             hold_down_overrides=self._hold_down_overrides,
             tick_id=tick_id,
             tick_at_utc=tick_at_utc,
+            test_only_solver_timeout=self._test_only_solver_timeout,
         )
         if res["status"] in ("DATA_NOT_SYNCED", "SKIPPED_IN_FLIGHT"):
             if self._u_history:

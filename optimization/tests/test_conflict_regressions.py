@@ -152,6 +152,22 @@ def test_solver_failure_is_kept_with_fixed_reason_code(monkeypatch, solver_statu
     assert all(not row["changed"] for row in result["decision_batch"]["rows"])
 
 
+def test_f08_timeout_keeps_existing_routes_and_is_audited():
+    topology, forecast, routing = _kept_inputs()
+    controller = OptimizationController(
+        dict(_base_config(4), N=1), topology_override=topology, test_only_solver_timeout=True,
+    )
+    result = controller.step(.95, forecast, routing, now_utc=NOW, tick_id="3",
+                             apply_deadline_utc=(NOW + timedelta(milliseconds=900)).isoformat())
+    assert result["status"] == "KEPT"
+    assert result["reason"] == "NO_SOLUTION"
+    assert result["apply_request"] is None
+    assert all(not row["changed"] for row in result["decision_batch"]["rows"])
+    audit = controller.get_audit_records()[-1]
+    assert audit["solver_status"] == "Timeout"
+    assert audit["changed_flows_count"] == 0
+
+
 def test_post_solve_invalid_keeps_bounded_reason_and_detail(monkeypatch):
     import optimization.planner as planner
     topology, forecast, routing = _kept_inputs()

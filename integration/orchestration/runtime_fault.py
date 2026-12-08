@@ -1,7 +1,8 @@
-"""Opt-in Runner fault lane (F05 forecast timeout, F08 solver deadline).
+"""Opt-in Runner fault lane (F05 forecast timeout, F08 simulated solver timeout).
 
 Logic: the pinned profile forbids editing timing values, so the lane overrides exactly one
-value in the running process AFTER the plan and its hashes were validated. The override is
+value in the running process AFTER the plan and its hashes were validated. F08 also
+simulates a timeout with no incumbent whenever the planner invokes the solver. The lane is
 off unless RUNNER_TEST_ONLY_FAULT_ENABLE=1 and a spec are both present. Complexity: O(1).
 """
 import json

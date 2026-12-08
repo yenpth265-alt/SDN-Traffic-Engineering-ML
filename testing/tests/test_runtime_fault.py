@@ -52,8 +52,17 @@ def test_f05_pass_and_fail():
     assert not all(labels(evaluateRuntime(applied, OK, {"data_status": "ok"}, [])).values())
 
 
-def test_f08_needs_records_and_clean_finish():
-    ev = {"runtime_fault": {"fault_id": "F08"}, "control": {"apply_results": {}}}
-    assert all(labels(evaluateRuntime(ev, {"execution_status": "FINALIZED"}, {"data_status": "ok"}, [{"status": "KEPT"}])).values())
-    assert not all(labels(evaluateRuntime(ev, {"execution_status": "FINALIZED"}, {"data_status": "ok"}, [])).values())
-    assert not all(labels(evaluateRuntime(ev, {"execution_status": "FAILED"}, {"data_status": "ok"}, [{"status": "KEPT"}])).values())
+@pytest.mark.parametrize("optimizer, execution_status, apply_results, expected", [
+    ([{"solver_status": "Timeout", "status": "KEPT", "reason": "NO_SOLUTION", "changed_flows_count": 0}],
+     "FINALIZED", {}, True),
+    ([{"solver_status": "Optimal", "status": "KEPT"}], "FINALIZED", {}, False),
+    ([{"solver_status": "Timeout", "status": "APPLY_REQUESTED", "changed_flows_count": 1}],
+     "FINALIZED", {"batch": {"response": "APPLIED", "applied": 1}}, False),
+    ([{"solver_status": "Timeout", "status": "KEPT", "reason": "NO_SOLUTION", "changed_flows_count": 0}],
+     "FAILED", {}, False),
+    ([], "FINALIZED", {}, False),
+])
+def test_f08_needs_timeout_without_apply_and_clean_finish(optimizer, execution_status, apply_results, expected):
+    ev = {"runtime_fault": {"fault_id": "F08"}, "control": {"status": "VERIFIED", "apply_results": apply_results}}
+    results = evaluateRuntime(ev, {"execution_status": execution_status}, {"data_status": "ok"}, optimizer)
+    assert all(labels(results).values()) == expected

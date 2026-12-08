@@ -303,8 +303,7 @@ jobs:
           run = Path("experiments/runs") / run_id
           dst = Path("pilot_evidence")
           dst.mkdir(exist_ok=True)
-          optimizerLog = run / "state" / "optimizer.jsonl"
-          if optimizerLog.is_file():
+          for optimizerLog in sorted((run / "state").glob("*/optimizer.jsonl")):
               shutil.copyfile(optimizerLog, dst / optimizerLog.name)
           gc_trace = run / "state" / "sdn_gc.csv"
           if gc_trace.is_file():

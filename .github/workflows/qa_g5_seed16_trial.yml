@@ -1,8 +1,14 @@
-name: QA G5 S1_seed16 trial block
+name: QA G5 benchmark block
 
 on:
+  workflow_dispatch:
+    inputs:
+      block:
+        description: Block number from the approved G5 matrix (1–30)
+        required: true
+        type: number
   push:
-    branches: [qa/g5-s1-seed16-block]
+    branches: [qa/g5-s1-seed16-block, 'qa/g5-seed16-20-block-*']
     paths:
       - .github/workflows/qa_g5_seed16_trial.yml
       - testing/scripts/g5_seed16_trial.py
@@ -11,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: qa-g5-s1-seed16
+  group: qa-g5-${{ github.ref_name }}-${{ inputs.block || 'push' }}
   cancel-in-progress: false
 
 jobs:
@@ -166,12 +172,42 @@ jobs:
                   print(f"::add-mask::{value}")
                   dst.write(f"{key}={value}\n")
           PY
-      - name: Execute the five-method trial on the same host
-        run: .venv-runner/bin/python -u -m testing.scripts.g5_seed16_trial
+      - name: Execute the five-method block on the same host
+        id: benchmark
+        env:
+          DISPATCH_BLOCK: ${{ inputs.block }}
+        run: |
+          args=()
+          if [[ -n "$DISPATCH_BLOCK" ]]; then
+            block="$DISPATCH_BLOCK"
+          elif [[ "$GITHUB_REF_NAME" =~ ^qa/g5-seed16-20-block-([0-9]{2})$ ]]; then
+            block="${BASH_REMATCH[1]}"
+          elif [[ "$GITHUB_REF_NAME" == qa/g5-s1-seed16-block ]]; then
+            block=""
+          else
+            exit 1
+          fi
+          if [[ -n "$block" ]]; then args+=(--block "$block"); fi
+          .venv-runner/bin/python -u -m testing.scripts.g5_seed16_trial "${args[@]}"
+      - name: Collect the block summary and file inventory
+        if: always() && steps.benchmark.outcome != 'skipped'
+        run: |
+          mkdir -p g5-summary
+          for name in protocol.json block-results.json host.txt; do
+            if [[ -f "g5-evidence/$name" ]]; then cp "g5-evidence/$name" g5-summary/; fi
+          done
+          (cd g5-evidence && find . -type f | LC_ALL=C sort) > g5-summary/raw-inventory.txt
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.benchmark.outcome != 'skipped'
         with:
-          name: g5-s1-seed16-m0-m4-raw
+          name: g5-block-raw-attempt-${{ github.run_attempt }}
           path: candidate/g5-evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.benchmark.outcome != 'skipped'
+        with:
+          name: g5-block-summary-attempt-${{ github.run_attempt }}
+          path: candidate/g5-summary/
           if-no-files-found: error
           retention-days: 30

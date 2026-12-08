@@ -1,8 +1,10 @@
-"""Run the Runner/QA-approved S1_seed16 trial block in one disposable CI lab."""
+"""Run one Runner/QA-approved G5 block in a disposable CI lab."""
 
+import argparse
 import csv
 import errno
 from hashlib import sha256
+from itertools import groupby
 import json
 import os
 from pathlib import Path
@@ -26,6 +28,8 @@ SEED16_SHA = "718cc9e67fb469d52ba1ed02abda17e07020ce4b139432ce1210bba7037adc4d"
 CALIBRATION = "s0-48121157660"
 DEADLINE = .5
 ORDER_SEED = 0
+REVIEW_PROTOCOL = Path("testing/baselines/2026_11_30/g5_seed16_20_protocol.json")
+REVIEW_SHA = "aca72f46de45d6767ff679c69bf92fa7323659c5bc3711b8377fd6c577f1468d"
 KEEP = ("PYTHONPATH", "DATA_API_KEY", "SDN_RUNNER_KEY", "SDN_READER_KEY", "SDN_ML_KEY",
         "SDN_OPTIMIZATION_KEY", "SDN_SDN_KEY", "SDN_NORTHBOUND_TOKEN", "SDN_DATABASE_URL",
         "SDN_QA_READBACK_DATABASE_URL")
@@ -33,17 +37,35 @@ ROOT = Path.cwd()
 OUT = ROOT / "g5-evidence"
 
 
-def collect_schedule():
+def collect_schedule(schedule_id, content_sha):
     require(file_hash(SCHEDULE) == CATALOG_SHA, "Full producer catalog hash differs")
-    subset = OUT / f"{SCHEDULE_ID}.csv"
+    subset = OUT / f"{schedule_id}.csv"
     with SCHEDULE.open(encoding="utf-8-sig", newline="") as source, subset.open(
         "x", encoding="utf-8", newline=""
     ) as target:
         rows = csv.DictReader(source)
         writer = csv.DictWriter(target, rows.fieldnames, lineterminator="\n")
         writer.writeheader()
-        writer.writerows(row for row in rows if row["schedule_id"] == SCHEDULE_ID)
-    require(file_hash(subset) == SEED16_SHA, "Selected S1_seed16 bytes differ")
+        writer.writerows(row for row in rows if row["schedule_id"] == schedule_id)
+    require(file_hash(subset) == content_sha, f"Selected {schedule_id} bytes differ")
+
+
+def approved_matrix(block):
+    if block is None:
+        trial = dict(schedule_id=SCHEDULE_ID, scenario_id="S1", seed=16, split="test",
+                     schedule_sha256=SEED16_SHA, schedule_content_sha256=SEED16_SHA)
+        return build_matrix([trial], order_seed=ORDER_SEED), None
+    require(file_hash(REVIEW_PROTOCOL) == REVIEW_SHA, "Merged Runner/QA matrix bytes differ")
+    protocol = read_json(REVIEW_PROTOCOL)
+    require(1 <= block <= len(protocol["review_blocks"]) == 30, "Block is outside the approved matrix")
+    matrix = build_matrix(protocol["schedules"], order_seed=protocol["order_seed"], faults=protocol["faults"])
+    grouped = [(sid, [row["method_id"] for row in rows]) for sid, rows in
+               groupby(matrix, key=lambda row: row["schedule_id"])]
+    expected = [(item["schedule_id"], item["method_order"]) for item in protocol["review_blocks"]]
+    require(grouped == expected and len(matrix) == 150 and not protocol["faults"],
+            "Executable ordering differs from the approved review matrix")
+    sid = protocol["review_blocks"][block - 1]["schedule_id"]
+    return [row for row in matrix if row["schedule_id"] == sid], REVIEW_SHA
 
 
 def redact(message, env):
@@ -101,13 +123,14 @@ def collect_method(run_dir, destination, env):
         (destination / path.name).write_text(redact(path.read_text(errors="replace"), env), encoding="utf-8")
 
 
-def benchmark_method(method, topology, env):
+def benchmark_method(row, topology, env, approved_review_sha):
+    method = row["method_id"]
     run_id = f"ci-g5-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}-{method.lower()}"
     destination = OUT / method
     destination.mkdir(exist_ok=False)
     plan = create_plan(
         ROOT, profile="H1", method_id=method, run_id=run_id, schedule_file=SCHEDULE,
-        schedule_id=SCHEDULE_ID, seed=16, execution_mode="integration",
+        schedule_id=row["schedule_id"], seed=row["seed"], execution_mode="integration",
         data_mode="oracle" if method == "M4" else "benchmark",
         data_base_url=env["DATA_URL"], sdn_base_url=env["SDN_URL"],
         release_url=env["DATA_URL"] + "/v1/network/demand", telemetry_url=env["DATA_URL"] + "/v1/sdn/links",
@@ -117,8 +140,9 @@ def benchmark_method(method, topology, env):
     validate_plan(ROOT, plan)
     verify_database(plan)
     approval = {k: plan[k] for k in ("git_commit", "run_id", "config_hash", "profile", "method_id", "schedule_id")}
-    approval.update(gate="G5_TRIAL_AUTHORIZED",
-                    approval_ref="Runner/QA approval on 2026-12-09 for one S1_seed16 trial block; M0–M4, one each.")
+    scope = (f"the 30-block M0–M4 matrix merged in PR #57; SHA-256 {approved_review_sha}"
+             if approved_review_sha else "one S1_seed16 trial block; M0–M4, one each")
+    approval.update(gate="G5_TRIAL_AUTHORIZED", approval_ref=f"Runner/QA approval on 2026-12-09 for {scope}.")
     approved(plan, approval)
     run_dir = ROOT / "experiments/runs" / run_id
     write_new(run_dir / "qa_approval.json", approval)
@@ -169,9 +193,11 @@ def benchmark_method(method, topology, env):
             "optimizer_config_hash": plan["optimizer_config_hash"]}
 
 
-def main():
+def main(block=None):
     OUT.mkdir(exist_ok=True)
-    collect_schedule()
+    matrix, approved_review_sha = approved_matrix(block)
+    schedule = matrix[0]
+    collect_schedule(schedule["schedule_id"], schedule["schedule_content_sha256"])
     env = os.environ.copy()
     env["PYTHONPATH"] = str(ROOT)
     required_env(env)
@@ -179,16 +205,15 @@ def main():
     topology = read_json(topology_file)
     shutil.copyfile(topology_file, OUT / topology_file.name)
     shutil.copyfile(ROOT / "configs/optimization/optimization.yaml", OUT / "optimization.yaml")
-    schedule = dict(schedule_id=SCHEDULE_ID, scenario_id="S1", seed=16, split="test", schedule_sha256=SEED16_SHA)
-    matrix = build_matrix([schedule], order_seed=ORDER_SEED)
     write_new(OUT / "protocol.json", {"matrix": matrix, "catalog_sha256": CATALOG_SHA,
               "packet_deadline_s": DEADLINE, "calibration_version": CALIBRATION, "checkout": env["GITHUB_SHA"],
-              "profile": "H1", "mode": "single_host_sequential_trial", "order_seed": ORDER_SEED})
+              "profile": "H1", "mode": "single_host_sequential_block", "order_seed": matrix[0]["order_seed"],
+              "review_block": block, "approved_review_sha256": approved_review_sha})
     results = []
     for row in matrix:
         method = row["method_id"]
         try:
-            results.append(benchmark_method(method, topology, env))
+            results.append(benchmark_method(row, topology, env, approved_review_sha))
         except Exception as exc:
             error = redact(str(exc), env)
             results.append({"method_id": method, "status": "FAILED", "error": error})
@@ -198,4 +223,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--block", type=int, help="Block number from the approved full matrix")
+    main(parser.parse_args().block)

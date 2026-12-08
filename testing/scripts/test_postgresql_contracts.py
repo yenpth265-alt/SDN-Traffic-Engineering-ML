@@ -247,6 +247,28 @@ class PostgreSQLContracts(unittest.TestCase):
         self.post("sdn/links", "NETWORK", dict(payload, samples=[changed, *rest]), status=409)
         self.check("link_samples after invalid and conflicting payloads", self.count("link_samples"), sample_count)
 
+    def test_f02_invalid_demand_is_rejected_without_persisting(self):
+        self.register()
+        group = self.topology["flow_groups"][0]["flow_group_id"]
+        valid = self.demand(group, 0, 7.25)
+        cases = [
+            ("negative rate", dict(valid, requested_mbps=-7.25), "requested_mbps"),
+            ("numeric string", dict(valid, requested_mbps="7.25"), "requested_mbps"),
+            ("undeclared unit", dict(valid, unit="kbps"), "unit"),
+        ]
+        for case, payload, field in cases:
+            with self.subTest(case=case):
+                rejection = self.post("network/demand", "NETWORK", payload, status=422)
+                self.assertIn(field, rejection["detail"][0]["loc"])
+                self.check(f"F02 {case} leaves no demand in PostgreSQL",
+                           self.count("demand_observations"), 0)
+
+        self.send_demand(valid)
+        self.check("F02 valid Mbps payload is persisted once", self.count("demand_observations"), 1)
+        history = self.history(self.now(), cutoff=self.at(1), lookback=1)
+        self.check("F02 accepted demand preserves its Mbps value",
+                   [row["requested_mbps"] for row in history], [7.25])
+
     def test_i02_cutoff_late_missing_and_future_schedule(self):
         self.register()
         self.start_routing()
@@ -349,6 +371,10 @@ class PostgreSQLContracts(unittest.TestCase):
         payload = self.forecast_payload(snapshot, cast_offsets=True)
         if test_invalid:
             self.post("ml/forecasts", "ML", dict(payload, rows=payload["rows"][:-1]), status=422)
+            first, *rest = payload["rows"]
+            invalid_rate = dict(payload, rows=[dict(first, predicted_mbps="1.0"), *rest])
+            rejection = self.post("ml/forecasts", "ML", invalid_rate, status=422)
+            self.assertIn("predicted_mbps", rejection["detail"][0]["loc"])
             traffic_offsets = [
                 dict(row, forecast_start=row["forecast_start"] + 60, forecast_end=row["forecast_end"] + 60)
                 for row in payload["rows"]

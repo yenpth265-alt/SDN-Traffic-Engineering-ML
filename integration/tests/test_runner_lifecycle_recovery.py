@@ -398,6 +398,19 @@ def test_unreleased_demand_never_closes_an_incomplete_snapshot(tmp_path):
     assert lab.audit.outcomes()[0]["history_valid"] == 47
 
 
+def test_f03_stale_snapshot_is_audited_without_forecast_or_apply(tmp_path):
+    lab, calls = closed_loop_lab(tmp_path)
+    snapshot = lab.runner.sdn
+
+    def stale_snapshot(*args):
+        return dict(snapshot(*args), quality_status="STALE")
+
+    lab.runner.sdn = stale_snapshot
+    assert lab.runner.tick(1)["status"] == "SKIPPED_INVALID_SNAPSHOT"
+    assert calls == ["routing", "snapshot", "snapshot_ack"]
+    assert lab.audit.outcomes()[0]["snapshot_quality"] == "STALE"
+
+
 def test_snapshot_consumes_deadline_no_forecast_or_apply(tmp_path):
     lab, calls = closed_loop_lab(tmp_path, late_snapshot=True)
     assert lab.runner.tick(1)["status"] == "SKIPPED_DEADLINE"

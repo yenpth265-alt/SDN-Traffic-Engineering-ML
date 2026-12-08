@@ -42,7 +42,7 @@
 - `test_cf21_ml_l30_snapshot_48x30_1440_observations`: 48×30 from PostgreSQL; expected/valid/history=1440; routing_state48; PASS.
 - CI unittest runner fails on skip, zero skip confirmed. SQL read-back for I02/I03/I04 is logged explicitly; for SDN tests assertion evidence is source + test result.
 
-## Fault pilot (NOT_RUN_LIVE; use isolated testbed)
+## Fault pilot trên môi trường kiểm thử riêng
 | Fault | Owner / case | Expected behavior |
 |---|---|---|
 | F01 | Data/SDN TC-I02 | missing history → INCOMPLETE/null; block forecast |
@@ -52,7 +52,7 @@
 | F05 | ML TC-M03 | inference timeout/error → skip with reason, keep method |
 | F06 | ML TC-M02 | invalid numeric/shape → reject, finite >capacity not automatically invalid |
 | F07 | ML TC-M01 | wrong model hash/feature order → reject startup or skip fail-closed |
-| F08 | G0 TC-O02 | solver timeout → only feasible validated incumbent if within deadline, else keep/skip |
+| F08 | G0 TC-O02 | solver timeout → only feasible validated incumbent if within deadline, else keep/skip. **PASS_LIVE** cho timeout mô phỏng không có nghiệm khả thi, 2/2 pilot trên `8075387`. [Hồ sơ F08](evidence/tc_f05_f08_live_20261208.md#f08--pass_live-cho-ca-timeout-mô-phỏng) |
 | F09 | SDN TC-S02 | verification timeout → reconcile actual, UNKNOWN if not verified; no false APPLIED |
 | F10 | SDN TC-S02 | failed write → FAILED/PARTIAL/rollback status reflects verified actual |
 | F11 | SDN/Data TC-S02/I04 | partial batch → 48 per-flow outcomes, version and actual consistent |

@@ -124,3 +124,7 @@ Xem [signoff_records.json](signoff_records.json) và [signoff_review.md](signoff
 - Bản sửa: PR #40 (ML `n_jobs=1`, Runner checkpoint/poll, Data pool), PR #41 (SDN lấy lịch sử tăng dần, migration 005, kiểm soát máy nghiệm thu).
 - CF-08: điều kiện "native launcher và TC-I01" đạt cho TC-I01. CF-39: phần TC-I01 đạt; fault pilot F01–F12 vẫn LIVE_EVIDENCE_REQUIRED. CF-23: có số đo H1 trên máy được duyệt; giới hạn EPYC 7763 (321/329) và EPYC 9V74 (HISTORY_READINESS) theo dõi riêng.
 - PASS_SYSTEM, G4 (F01–F12) và benchmark G5/G6 không suy ra từ verdict này.
+
+### Nghiệm thu F08 — 08/12/2026
+
+- **F08: PASS_LIVE** cho timeout mô phỏng không có nghiệm khả thi. Runner/QA Thanh Nguyen Duc (`ndtchumoa`) chốt trên `main@80753870a3920a79721fb4c12311b777c72c6abb`, [run 48100842193](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48100842193). Cả hai pilot đủ chuẩn D-02 đều ghi 328 timeout với `KEPT / NO_SOLUTION`, read-back đủ 48 luồng giữ nguyên cho mỗi batch và 0 luồng đổi tuyến. [Hồ sơ F08](evidence/tc_f05_f08_live_20261208.md#f08--pass_live-cho-ca-timeout-mô-phỏng)

@@ -108,6 +108,18 @@ def endpoint_map(net, topology, out):
     return endpoints, switches
 
 
+def isolate_ipv4(net, endpoints, switches, out):
+    """Stop kernel IPv6 control frames from contributing to lab port TX counters."""
+    interfaces = {(node, ep["interface"]) for (node, _), ep in endpoints.items()}
+    interfaces.update((bridge, bridge) for bridge in switches)
+    for node, iface in sorted(interfaces):
+        knob = f"net.ipv6.conf.{iface}.disable_ipv6"
+        command("sysctl", "-qw", f"{knob}=1", node=net[node])
+        actual = command("sysctl", "-n", knob, node=net[node], log=out / f"{iface}.ipv6-disabled.txt")
+        require(actual == "1", f"IPv6 is still enabled on lab interface {iface}")
+    time.sleep(2)  # Drain any control frames already queued before sampling.
+
+
 def install_path(route, flow, switches, out):
     for bridge in switches:
         command(*OFCTL, "del-flows", bridge)
@@ -253,6 +265,7 @@ def run(out, commit):
         "packets_payload_bytes": PAYLOAD_BYTES, "duration_s": DURATION_S, "repeats": REPEATS,
         "min_accepted_samples_per_link_and_rate": MIN_SAMPLES, "pacing_tolerance_fraction": PACER_TOLERANCE,
         "counter_source": "OpenFlow 1.3 TX bytes at sending OVS port; qdisc snapshots before/after",
+        "traffic_isolation": "IPv4-only measurement; IPv6 disabled on this lab's endpoints and bridge interfaces",
     })
     (out / "topology_bundle.json").write_bytes(raw)
     mapping_dir = out / "mapping"
@@ -262,6 +275,7 @@ def run(out, commit):
     trials = []
     try:
         endpoints, switches = endpoint_map(net, topology, mapping_dir)
+        isolate_ipv4(net, endpoints, switches, mapping_dir)
         flows = {(f["src_host"], f["dst_host"]): f for f in topology["flow_groups"]}
         paths = {(p["flow_group_id"], p["path_label"]): p for p in topology["candidate_paths"]}
         for pair, label in product(PAIRS, ("P1", "P2")):

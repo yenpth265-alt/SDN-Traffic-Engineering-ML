@@ -21,6 +21,7 @@ from ml.common import require, stamp, utc
 from ml.deployment import verify_deployment
 from ml.inference.online import OnlineForecastRunner
 from optimization.config_loader import load_optimization_config
+from integration.orchestration.runtime_fault import runtimeFault
 from optimization.planner import OptimizationController
 from integration.orchestration.preflight import evaluate_sdn_health, NoRedirect
 from integration.orchestration.run_manifest import SCHEMA, validate_plan
@@ -786,6 +787,9 @@ def build_runner(run, profile, topology, *, client_type=JournaledOptimizationCli
         return reader(method, path, body) if "/snapshots/" in path else data(method, path, body)
     sdn = JsonHTTP(profile["sdn_base_url"], {"X-SDN-Token": os.environ["SDN_NORTHBOUND_TOKEN"]}, profile["http_timeout_s"])
     config = load_optimization_config(profile["optimization_config"])
+    runtime_fault = runtimeFault(os.environ)  # test-only lane; {} unless explicitly enabled
+    if "deadline_ms" in runtime_fault:
+        config["deadline_ms"] = runtime_fault["deadline_ms"]  # hashes were fixed before this point
     config.update(run_id=run["run_id"], config_hash=run["config_hash"], config_version=run["config_version"],
                   audit_log_path=str(state_dir / "optimizer.jsonl"))
     client = client_type(
@@ -806,7 +810,9 @@ def build_runner(run, profile, topology, *, client_type=JournaledOptimizationCli
     runner = ClosedLoopRunner(run, data_access, sdn, forecasts, client, audit,
         lambda now: measured_utilization(profile["telemetry_jsonl"], run["run_id"], fabric, now),
         clock=clock, snapshot_wait_s=profile["snapshot_wait_s"], drain_timeout_s=profile["drain_timeout_s"],
-        forecast_timeout_ms=profile["forecast_timeout_ms"], oracle_provider=oracle)
+        forecast_timeout_ms=runtime_fault.get("forecast_timeout_ms", profile["forecast_timeout_ms"]),
+        oracle_provider=oracle)
+    runner.runtime_fault = runtime_fault or None
     runner.network_pending = lambda: network_delivery_pending(profile["network_outbox_dir"], run["run_id"])
     runner.topology = topology
     runner.history_readiness = data

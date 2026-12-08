@@ -26,6 +26,11 @@ on:
         required: false
         type: string
         default: ''
+      runtime_fault_spec:
+        description: 'Runner fault lane (test-only): F05 {"fault_id":"F05","forecast_timeout_ms":1} or F08 {"fault_id":"F08","deadline_ms":20}. Empty = normal run. Not together with fault_spec.'
+        required: false
+        type: string
+        default: ''
       fault_spec:
         description: 'Fault lane F09-F12 (test-only): SDN fault spec JSON, e.g. {"fault_id":"F10","fault_seed":101}. Empty = normal acceptance run.'
         required: false
@@ -64,6 +69,8 @@ jobs:
       PILOT_FREEZE_SDN_GC: ${{ inputs.freeze_sdn_gc && 'enabled' || '' }}
       SDN_TEST_ONLY_FAULT_ENABLE: ${{ inputs.fault_spec != '' && '1' || '' }}
       SDN_TEST_ONLY_FAULT_SPEC: ${{ inputs.fault_spec }}
+      RUNNER_TEST_ONLY_FAULT_ENABLE: ${{ inputs.runtime_fault_spec != '' && '1' || '' }}
+      RUNNER_TEST_ONLY_FAULT_SPEC: ${{ inputs.runtime_fault_spec }}
       DATA_URL: http://172.31.240.1:8000
       SDN_URL: http://127.0.0.1:18080
       PYTHONUNBUFFERED: '1'
@@ -99,8 +106,10 @@ jobs:
         with:
           python-version: '3.11'
       - name: Validate fault lane input
-        if: ${{ inputs.fault_spec != '' }}
+        if: ${{ (inputs.fault_spec != '' || inputs.runtime_fault_spec != '') }}
         run: |
+          if [ -n "$SDN_TEST_ONLY_FAULT_SPEC" ] && [ -n "$RUNNER_TEST_ONLY_FAULT_SPEC" ]; then echo '::error::Use only one of fault_spec and runtime_fault_spec'; exit 1; fi
+          if [ -n "$RUNNER_TEST_ONLY_FAULT_SPEC" ]; then PYTHONPATH="$PWD" python -c "from integration.orchestration.runtime_fault import runtimeFault; import os; print('RUNTIME_FAULT_SPEC_OK', runtimeFault(os.environ))"; exit 0; fi
           PYTHONPATH="$PWD" python -c "from integration.orchestration.fault_lane import faultEnv; import os; print('FAULT_LANE_SPEC_OK', faultEnv(os.environ)['SDN_TEST_ONLY_FAULT_SPEC'])"
       - name: Check source and native datapath
         run: |
@@ -213,7 +222,7 @@ jobs:
                   dst.write(f"{key}={value}\n")
           PY
       - name: Verify the plan and run H1/M3 live
-        continue-on-error: ${{ inputs.fault_spec != '' }}
+        continue-on-error: ${{ (inputs.fault_spec != '' || inputs.runtime_fault_spec != '') }}
         run: |
           export PYTHONPATH="$PWD"
           export PILOT_RUN_ID="ci-h1-m3-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$PILOT_REPETITION"
@@ -244,7 +253,7 @@ jobs:
           write_new(Path(runtime["state_dir"]).parent / "qa_approval.json", approval)
           print("DB_PLAN_READBACK_PASS", plan["run_id"], plan["config_hash"])
           PY
-          kept=PYTHONPATH,DATA_API_KEY,SDN_RUNNER_KEY,SDN_READER_KEY,SDN_ML_KEY,SDN_OPTIMIZATION_KEY,SDN_SDN_KEY,SDN_NORTHBOUND_TOKEN,SDN_DATABASE_URL,SDN_QA_READBACK_DATABASE_URL,PILOT_PROFILE_SDN_GC,PILOT_FREEZE_SDN_GC,SDN_TEST_ONLY_FAULT_ENABLE,SDN_TEST_ONLY_FAULT_SPEC
+          kept=PYTHONPATH,DATA_API_KEY,SDN_RUNNER_KEY,SDN_READER_KEY,SDN_ML_KEY,SDN_OPTIMIZATION_KEY,SDN_SDN_KEY,SDN_NORTHBOUND_TOKEN,SDN_DATABASE_URL,SDN_QA_READBACK_DATABASE_URL,PILOT_PROFILE_SDN_GC,PILOT_FREEZE_SDN_GC,SDN_TEST_ONLY_FAULT_ENABLE,SDN_TEST_ONLY_FAULT_SPEC,RUNNER_TEST_ONLY_FAULT_ENABLE,RUNNER_TEST_ONLY_FAULT_SPEC
           .venv-runner/bin/python - <<'PY' &
           import json
           import os
@@ -294,6 +303,9 @@ jobs:
           run = Path("experiments/runs") / run_id
           dst = Path("pilot_evidence")
           dst.mkdir(exist_ok=True)
+          optimizerLog = run / "state" / "optimizer.jsonl"
+          if optimizerLog.is_file():
+              shutil.copyfile(optimizerLog, dst / optimizerLog.name)
           gc_trace = run / "state" / "sdn_gc.csv"
           if gc_trace.is_file():
               shutil.copyfile(gc_trace, dst / gc_trace.name)
@@ -403,7 +415,7 @@ jobs:
               (dst / log.name).write_text(tail + "\n")
           PY
       - name: Validate TC-I01 metrics from raw evidence
-        if: inputs.packet_deadline_s != '' && inputs.fault_spec == ''
+        if: inputs.packet_deadline_s != '' && inputs.fault_spec == '' && inputs.runtime_fault_spec == ''
         env:
           PACKET_DEADLINE_S: ${{ inputs.packet_deadline_s }}
         run: |
@@ -413,15 +425,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: runner-h1-native-pilot-${{ matrix.repetition }}${{ inputs.fault_spec != '' && '-fault' || '' }}
+          name: runner-h1-native-pilot-${{ matrix.repetition }}${{ (inputs.fault_spec != '' || inputs.runtime_fault_spec != '') && '-fault' || '' }}
           path: candidate/pilot_evidence/
           if-no-files-found: ignore
           retention-days: 14
       - name: Check fault lane (expected vs actual)
-        if: ${{ always() && inputs.fault_spec != '' }}
+        if: ${{ always() && (inputs.fault_spec != '' || inputs.runtime_fault_spec != '') && hashFiles('candidate/pilot_evidence/**') != '' }}
         run: .venv-runner/bin/python -m testing.scripts.check_fault_lane pilot_evidence
       - name: Require verified live control
-        if: ${{ inputs.fault_spec == '' }}
+        if: ${{ inputs.fault_spec == '' && inputs.runtime_fault_spec == '' }}
         run: |
           .venv-runner/bin/python - <<'PY'
           import json

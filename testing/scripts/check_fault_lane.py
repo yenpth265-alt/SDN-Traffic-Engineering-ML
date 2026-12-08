@@ -57,13 +57,53 @@ def evaluate(evidence, status, fired):
     return results
 
 
+def evaluateRuntime(evidence, status, summary, optimizer):
+    """Checks for the Runner-side lane (F05, F08). Hard invariants only; F08's effect is reported, not assumed."""
+    spec = evidence.get("runtime_fault") or {}
+    faultId = spec.get("fault_id")
+    batches = (evidence.get("control") or {}).get("apply_results") or {}
+    counts = status.get("tick_status_counts") or {}
+    results = []
+
+    def add(label, ok, detail=""):
+        results.append((label, bool(ok), detail))
+
+    add("runtime fault declared in launcher evidence", faultId in ("F05", "F08"), f"spec={spec}")
+    add("run FINALIZED and Data status ok", status.get("execution_status") == "FINALIZED" and summary.get("data_status") == "ok",
+        f"execution={status.get('execution_status')} data={summary.get('data_status')}")
+    pending = [k for k in ("pending_decisions", "pending_apply", "pending_audit", "pending_ml", "network_delivery_pending") if status.get(k)]
+    add("nothing left pending", not pending, ", ".join(pending))
+    falseApplied = [n for n, b in batches.items() if b.get("response") == "APPLIED" and set(b.get("rows", {})) - SAFE_ROWS]
+    add("no APPLIED batch contains a failed/unknown row", not falseApplied, ", ".join(falseApplied))
+    add("no tick ended in SKIPPED_ERROR / SKIPPED_RUN_FAILED (the skip must be the designed one)",
+        not (counts.get("SKIPPED_ERROR") or counts.get("SKIPPED_RUN_FAILED")), f"counts={counts}")
+    if faultId == "F05":
+        add("F05: forecast timeout produced SKIPPED_FORECAST ticks", counts.get("SKIPPED_FORECAST", 0) > 0,
+            f"SKIPPED_FORECAST={counts.get('SKIPPED_FORECAST', 0)}")
+        add("F05: no route change without a forecast", not any(b.get("applied", 0) > 0 for b in batches.values()),
+            "a batch applied a change although every forecast timed out")
+    if faultId == "F08":
+        add("F08: optimizer audit records present", bool(optimizer), f"records={len(optimizer)}")
+    return results
+
+
 def main(argv):
     directory = Path(argv[1])
     fired = (directory / "fault_fired.log").read_text(errors="replace") if (directory / "fault_fired.log").is_file() else ""
     evidence = readJson(directory, "launcher_evidence.json")
     status = readJson(directory, "execution_status.json")
     summary = readJson(directory, "sql_and_launcher_summary.json")
-    results = evaluate(evidence, status, fired)
+    if evidence.get("runtime_fault") and not evidence.get("fault_lane"):
+        optPath = directory / "optimizer.jsonl"
+        optimizer = [json.loads(x) for x in optPath.read_text(errors="replace").splitlines() if x.strip()] if optPath.is_file() else []
+        results = evaluateRuntime(evidence, status, summary, optimizer)
+        histogram = {}
+        for record in optimizer:
+            key = f"{record.get('status')}|{record.get('reason')}|{record.get('solver_status')}"
+            histogram[key] = histogram.get(key, 0) + 1
+        print("INFO  optimizer status|reason|solver_status:", json.dumps(histogram, sort_keys=True))
+    else:
+        results = evaluate(evidence, status, fired)
     for label, ok, detail in results:
         print(("PASS  " if ok else "FAIL  ") + label + (f"  [{detail}]" if detail else ""))
     pending = {k: status.get(k) for k in ("pending_decisions", "pending_apply", "pending_audit", "pending_ml",

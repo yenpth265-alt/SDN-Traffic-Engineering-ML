@@ -1,12 +1,16 @@
 """Run the Runner/QA-approved S1_seed16 trial block in one disposable CI lab."""
 
 import csv
+import errno
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
+import time
+from urllib.parse import urlsplit
 
 from integration.orchestration.launcher import approved, required_env, verify_database
 from integration.orchestration.readback import read_cursor
@@ -43,14 +47,39 @@ def collect_schedule():
 
 
 def redact(message, env):
-    from urllib.parse import urlsplit
-
     values = [env.get(key, "") for key in KEEP if key != "PYTHONPATH"]
     for key in ("SDN_DATABASE_URL", "SDN_QA_READBACK_DATABASE_URL"):
         values.append(urlsplit(env[key]).password or "")
     for value in sorted(set(values) - {""}, key=len, reverse=True):
         message = message.replace(value, "[redacted]")
     return message
+
+
+def wait_for_lab_ports(reset_log, sdn_url):
+    """Wait out loopback TCP TIME_WAIT before the native launcher's bind check."""
+    ports = sorted({6633, urlsplit(sdn_url).port})
+    start = time.monotonic()
+    blocked = set()
+    while True:
+        unavailable = []
+        for port in ports:
+            with socket.socket() as probe:
+                try:
+                    probe.bind(("127.0.0.1", port))
+                except OSError as exc:
+                    if exc.errno != errno.EADDRINUSE:
+                        raise
+                    unavailable.append(port)
+        blocked.update(unavailable)
+        elapsed = time.monotonic() - start
+        if not unavailable or elapsed >= 125:
+            write_new(reset_log, {"checked_tcp_ports": ports, "busy_ports_observed": sorted(blocked),
+                                  "still_busy": unavailable, "elapsed_s": round(elapsed, 2)})
+            require(not unavailable, f"Previous lab ports still busy: {unavailable}")
+            if blocked:
+                print(f"LAB_RESET ports={sorted(blocked)} released after {elapsed:.1f}s", flush=True)
+            return
+        time.sleep(1)
 
 
 def collect_method(run_dir, destination, env):
@@ -96,6 +125,7 @@ def benchmark_method(method, topology, env):
     command = ["sudo", "--preserve-env=" + ",".join(KEEP), ".venv-runner/bin/python", "-u", "-m",
                "integration.orchestration.launcher", str(run_dir / "manifest.plan.json"), "--execute",
                "--approval-file", str(run_dir / "qa_approval.json"), "--startup-lead-s", "90"]
+    wait_for_lab_ports(destination / "lab-reset.json", env["SDN_URL"])
     print(f"START {method} {run_id}", flush=True)
     with (destination / "launcher.log").open("w", encoding="utf-8") as log:
         child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)

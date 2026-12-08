@@ -1,0 +1,6 @@
+﻿PASS  control: untampered H1 profile accepted
+PASS  model_sha256: rejected [Deployment model_sha256 differs from baseline]
+PASS  ml_config_sha256: rejected [Deployment ml_config_sha256 differs from baseline]
+PASS  lookback_L: rejected [Deployment lookback_L differs from baseline]
+PASS  model_version: rejected [Deployment model_version differs from baseline]
+-> 0 check(s) failed

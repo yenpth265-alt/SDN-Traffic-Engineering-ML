@@ -228,7 +228,13 @@ def solve_model(
     routing_state: Mapping[str, Mapping[str, Any]] | None = None,
     locked_groups: set[str] | list[str] | tuple[str, ...] | None = None,
     config: Mapping[str, Any] | None = None,
+    *,
+    test_only_timeout: bool = False,
 ):
+    # Simulate a timeout with no incumbent at the solver boundary, without sleeping.
+    if test_only_timeout:
+        return "Timeout", 0.0, 0.0, {}, {}, 0.0
+
     start_time = time.time()
     time_limit_s = max(0.05, float(deadline_ms) / 1000.0)
 

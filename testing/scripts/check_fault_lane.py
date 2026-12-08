@@ -58,10 +58,11 @@ def evaluate(evidence, status, fired):
 
 
 def evaluateRuntime(evidence, status, summary, optimizer):
-    """Checks for the Runner-side lane (F05, F08). Hard invariants only; F08's effect is reported, not assumed."""
+    """Check that the Runner fault fired and ended without an unsafe apply."""
     spec = evidence.get("runtime_fault") or {}
     faultId = spec.get("fault_id")
-    batches = (evidence.get("control") or {}).get("apply_results") or {}
+    control = evidence.get("control") or {}
+    batches = control.get("apply_results") or {}
     counts = status.get("tick_status_counts") or {}
     results = []
 
@@ -83,7 +84,20 @@ def evaluateRuntime(evidence, status, summary, optimizer):
         add("F05: no route change without a forecast", not any(b.get("applied", 0) > 0 for b in batches.values()),
             "a batch applied a change although every forecast timed out")
     if faultId == "F08":
-        add("F08: optimizer audit records present", bool(optimizer), f"records={len(optimizer)}")
+        timeouts = [r for r in optimizer if r.get("solver_status") == "Timeout"]
+        add("F08: solver timeout observed", bool(timeouts), f"timeouts={len(timeouts)}")
+        add("F08: control read-back VERIFIED", control.get("status") == "VERIFIED",
+            f"status={control.get('status')}")
+        add("F08: solver timeouts kept routes without a changed flow",
+            all(r.get("status") == "KEPT" and r.get("reason") == "NO_SOLUTION"
+                and r.get("changed_flows_count") == 0 for r in timeouts), "")
+        add("F08: every timeout decision was read back as a no-op",
+            all(r.get("decision_batch_id") in batches for r in timeouts)
+            and all(b.get("applied") == 0 and b.get("rows") == {"KEPT": 48} for b in batches.values()),
+            f"read_back_batches={len(batches)}")
+        add("F08: no solve completed with another outcome and no route change was requested",
+            all(r.get("solver_status") in (None, "NotRun", "Timeout") and r.get("status") != "APPLY_REQUESTED"
+                for r in optimizer), "")
     return results
 
 

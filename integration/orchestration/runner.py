@@ -793,7 +793,8 @@ def build_runner(run, profile, topology, *, client_type=JournaledOptimizationCli
     config.update(run_id=run["run_id"], config_hash=run["config_hash"], config_version=run["config_version"],
                   audit_log_path=str(state_dir / "optimizer.jsonl"))
     client = client_type(
-        OptimizationController(config), profile["data_base_url"], profile["sdn_base_url"],
+        OptimizationController(config, test_only_solver_timeout=runtime_fault.get("fault_id") == "F08"),
+        profile["data_base_url"], profile["sdn_base_url"],
         data_api_key=os.environ["SDN_OPTIMIZATION_KEY"], sdn_api_key=os.environ["SDN_NORTHBOUND_TOKEN"],
         sdn_auth_header="X-SDN-Token", sdn_auth_scheme="", timeout_sec=profile["http_timeout_s"],
         sdn_apply_endpoint="/apply?async=1", max_retries=0, apply_max_polls=profile["apply_max_polls"],

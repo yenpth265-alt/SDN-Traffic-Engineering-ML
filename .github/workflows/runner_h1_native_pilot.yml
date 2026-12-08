@@ -27,7 +27,7 @@ on:
         type: string
         default: ''
       runtime_fault_spec:
-        description: 'Runner fault lane (test-only): F05 {"fault_id":"F05","forecast_timeout_ms":1} or F08 {"fault_id":"F08","deadline_ms":20}. Empty = normal run. Not together with fault_spec.'
+        description: 'Runner fault lane (test-only): F05 forecast timeout {"fault_id":"F05","forecast_timeout_ms":1} or F08 simulated solver timeout {"fault_id":"F08","deadline_ms":20}. Empty = normal run. Not together with fault_spec.'
         required: false
         type: string
         default: ''
@@ -429,7 +429,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Check fault lane (expected vs actual)
-        if: ${{ always() && (inputs.fault_spec != '' || inputs.runtime_fault_spec != '') && hashFiles('candidate/pilot_evidence/**') != '' }}
+        if: ${{ !cancelled() && (inputs.fault_spec != '' || inputs.runtime_fault_spec != '') }}
         run: .venv-runner/bin/python -m testing.scripts.check_fault_lane pilot_evidence
       - name: Require verified live control
         if: ${{ inputs.fault_spec == '' && inputs.runtime_fault_spec == '' }}

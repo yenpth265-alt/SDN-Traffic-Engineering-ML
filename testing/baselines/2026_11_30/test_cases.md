@@ -60,6 +60,20 @@
 
 Each fault run isolated from benchmark, record hook trace, run_id, timestamps, expected/actual/observed SQL/OVS, recovery, raw hashes. No injection into shared production.
 
+### Bằng chứng cho F01–F04 và F06
+
+CI [48109518800](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48109518800) trên `main@2307ed2` chạy 471 ca regression, 19 ca hợp đồng PostgreSQL và 3 ca SDN–PostgreSQL.
+
+| Ca | Bằng chứng và kết quả cần đối chiếu khi nghiệm thu |
+|---|---|
+| F01 | `test_i02_cutoff_late_missing_and_future_schedule` xác nhận lịch sử còn 95/96 dòng tại mốc đọc ban đầu và Forecast bị từ chối (409). `test_unreleased_demand_never_closes_an_incomplete_snapshot` kiểm tra Runner ghi `SKIPPED_INCOMPLETE_HISTORY` trước khi gọi Snapshot hoặc Forecast. |
+| F02 | `test_f02_invalid_demand_is_rejected_without_persisting` kiểm tra rate âm, chuỗi số và trường đơn vị ngoài hợp đồng đều bị từ chối (422) với 0 dòng ghi vào PostgreSQL. Mẫu đối chứng hợp lệ được đọc lại đúng 7,25 Mbps. |
+| F03 | `test_stale_snapshot_rejected_for_optimization_decision` kiểm tra Data/SDN từ chối quyết định dựa trên snapshot STALE. `test_f03_stale_snapshot_is_audited_without_forecast_or_apply` kiểm tra Runner ghi `SKIPPED_INVALID_SNAPSHOT`, có dấu vết STALE và dừng trước Forecast/Apply. |
+| F04 | `test_initial_ticks_are_audited_without_padding_history` kiểm tra tick 0 và 29. Hai pilot F08 ghi 30 tick `SKIPPED_WARMUP` mỗi lượt. [Hồ sơ pilot](evidence/tc_f05_f08_live_20261208.md#f08--pass_live-cho-ca-timeout-mô-phỏng) |
+| F06 | `test_whole_batch_fallback_not_mixed` xác nhận model trả NaN hoặc sai kích thước bị từ chối với cấu hình skip. `test_i03_warmup_and_forecast_horizon` kiểm tra batch sai kiểu hoặc thiếu dòng bị từ chối (422) và PostgreSQL vẫn có 0 batch/0 prediction trước mẫu đối chứng hợp lệ. |
+
+Mức bằng chứng dùng để đóng từng ca do Runner/QA chốt.
+
 ## Record schema
 `case_id, ac_ids, if_ids, owner, gate, scope, git_commit, config_hash, fixture_path, fixture_sha256, expected, actual, status, evidence_uri, tested_at_utc, defect_id, fix_commit, retest_status`. Source of actual above is exact CI log/source tests or clearly labeled external preflight unit; newly generated negative fixtures not re-executed. Live cases not run; no invented result. For every future attempt retain separate record and raw evidence. 
 

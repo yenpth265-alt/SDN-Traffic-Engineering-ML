@@ -1,6 +1,7 @@
 import inspect
 import os
 import json
+from math import isfinite
 from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -269,6 +270,13 @@ def run_planner(
         return {"status": "ERROR", "reason": "Topology data missing"}
 
     merged_config = dict(config)
+    if "k_e" in merged_config:
+        factors = merged_config["k_e"]
+        if (not isinstance(factors, Mapping) or set(factors) != set(topology["fabric_links"]) or
+                not all(type(value) in (int, float) and isfinite(value) and value > 0
+                        for value in factors.values())):
+            raise ValueError("k_e must contain one positive finite factor for every directed fabric link")
+        topology["k_e"] = dict(factors)
     merged_config.setdefault("topology_version", topology.get("topology_version", "1.0"))
     if topology.get("topology_hash") and not merged_config.get("topology_hash"):
         merged_config["topology_hash"] = topology["topology_hash"]

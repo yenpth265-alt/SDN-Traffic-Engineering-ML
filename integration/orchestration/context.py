@@ -35,6 +35,8 @@ def manifest_to_run(manifest, topology, selected, *, git_commit, config_version)
         "horizon_bins": selected["horizon_H"], "model_version": selected["model_version"],
         "git_commit": git_commit, "manifest": manifest,
     }
+    if manifest.get("calibration_version"):
+        body["calibration_version"] = manifest["calibration_version"]
     return RunCreate.model_validate(body).model_dump(mode="json")
 
 

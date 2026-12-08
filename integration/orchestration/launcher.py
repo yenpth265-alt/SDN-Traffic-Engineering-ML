@@ -30,7 +30,11 @@ from integration.orchestration.readback import read_cursor, verify_control, veri
 
 
 def approved(plan, approval):
-    require(isinstance(approval, dict) and approval.get("gate") == "G2_PILOT_AUTHORIZED" and
+    benchmark = plan.get("mode") in {"benchmark", "oracle"}
+    gate = "G5_TRIAL_AUTHORIZED" if benchmark else "G2_PILOT_AUTHORIZED"
+    require(isinstance(approval, dict) and approval.get("gate") == gate and
+            (not benchmark or (approval.get("schedule_id") == plan["schedule_id"] and
+                               approval.get("method_id") == plan["method_id"])) and
             approval.get("git_commit") == plan["git_commit"] and approval.get("run_id") == plan["run_id"] and
             approval.get("config_hash") == plan["config_hash"] and
             approval.get("profile") == plan["profile"] and

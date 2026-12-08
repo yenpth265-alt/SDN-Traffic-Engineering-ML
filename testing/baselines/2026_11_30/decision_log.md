@@ -147,3 +147,14 @@ Xem [signoff_records.json](signoff_records.json) và [signoff_review.md](signoff
 
 - Runner/QA Thanh Nguyen Duc (`ndtchumoa`) chốt S0 đạt dựa trên [run 48121157660](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48121157660) và [artifact 16194807986](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48121157660/artifacts/16194807986). Mapping OVS và veth khớp 32/32 hướng của 16 liên kết. Với UDP payload 1.000 byte ở 2/4/6 Mbps, 72/72 lượt hợp lệ, đối chiếu 108.000 gói gửi/nhận và `k_e=1,042` ở đủ 16 hướng fabric, mỗi hướng có 9 mẫu. Phiên bản hiệu chuẩn của khối thử là `s0-48121157660`.
 - Runner/QA duyệt mở G5 cho **một khối thử H1 M0–M4 với `S1_seed16`** (test, seed 16), một lượt mỗi phương pháp. Giữ cùng dữ liệu lịch, 60 s warm-up, 360 s measurement, 10 s drain và ngưỡng packet 0,5 s. M4 chạy chế độ oracle riêng. Quyết định này chỉ áp dụng cho khối thử đã nêu.
+
+### Nghiệm thu khối thử G5 S1_seed16 — 09/12/2026
+
+- Runner/QA Thanh Nguyen Duc (`ndtchumoa`) chốt **khối thử `S1_seed16` đạt** theo [run 48127174994, attempt 3](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48127174994/attempts/3) tại checkout `4b3dda5`, hiệu chuẩn `s0-48121157660`. Cả năm phương pháp chạy tuần tự trên cùng Xeon 6975P-C và cùng hash lịch. Validator báo `VALID` với coverage packet/fabric 100% từng lượt. Artifact giữ log, manifest và 310 tệp thô đã đối chiếu SHA-256. [Artifact 16203476495](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48127174994/artifacts/16203476495)
+- Kết quả khối thử theo thứ tự M0–M4. Loss là 49,85% / 8,04% / 7,99% / 8,09% / 8,11%. Goodput là 37,40 / 68,58 / 68,62 / 68,55 / 68,53 Mbps. Phạm vi kết luận được duyệt là một lịch thử.
+
+### Ma trận test seed 16–20 chờ Runner/QA duyệt
+
+- [Ma trận dự thảo](g5_seed16_20_protocol.json) gồm S1, S2a, S2b, S3, S4 và S5, mỗi scenario có đủ 5 seed test 16–20. Tổng cộng 30 khối ghép cặp, 150 lượt, một lượt mỗi cặp lịch/phương pháp. Riêng S1 gồm 5 khối và 25 lượt.
+- Dùng seed thứ tự 0. Trong từng scenario, mỗi phương pháp xuất hiện đúng một lần ở mỗi vị trí chạy 1–5. Mỗi khối dùng cùng dữ liệu lịch và runner đủ chuẩn D-02, reset topology, tuyến, counter và outbox giữa các phương pháp. M0–M3 dùng mode benchmark, M4 dùng mode oracle.
+- Phạm vi scenario, số lượt lặp, chính sách retry hạ tầng, revision chạy và cách nhóm họ lịch chờ Runner/QA xác nhận. Dữ liệu nguồn thiếu `parent_family_id`, nên draft nhóm tạm theo seed. 30 lịch được xây từ 5 seed test. Trạng thái của ma trận là **chờ duyệt**.

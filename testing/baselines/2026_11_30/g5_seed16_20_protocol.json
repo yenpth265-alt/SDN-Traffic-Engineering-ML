@@ -1,0 +1,634 @@
+{
+  "status": "PENDING_RUNNER_QA_APPROVAL",
+  "title": "G5 review matrix for test seeds 16–20",
+  "source_ref": "1bec9215e0276580b01692185b82874dd8aafc44",
+  "reference_trial": {
+    "run_id": 48127174994,
+    "attempt": 3,
+    "artifact_id": 16203476495,
+    "checkout": "4b3dda5074049df95bbd4cbdde7f63b853d00c69",
+    "optimizer_config_hash": "sha256:8df92c41eb2db5f266e05e2431347d7dde6094d9ccd2f7caa19cc7e951106a60"
+  },
+  "source": {
+    "archive": "network/traffic_schedules/demand_plan.zip",
+    "archive_sha256": "25efaa3679ad921fd7bdd55beee5b07bbdd957ae759a85bb5e790f1485c5cf4c",
+    "catalog_csv_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+    "schedule_hash_note": "schedule_sha256 pins the full CSV consumed by the native loader. schedule_content_sha256 pins the selected rows, written with the original field order and LF.",
+    "parent_family_id_present": false
+  },
+  "scope": {
+    "scenarios": [
+      "S1",
+      "S2a",
+      "S2b",
+      "S3",
+      "S4",
+      "S5"
+    ],
+    "seeds": [
+      16,
+      17,
+      18,
+      19,
+      20
+    ],
+    "split": "test",
+    "profile": "H1",
+    "runs_per_schedule_method": 1,
+    "blocks": 30,
+    "runs": 150,
+    "stats_grouping": "Group by seed provisionally; Runner/QA confirms parent-family grouping before inferential comparisons."
+  },
+  "timing": {
+    "warmup_seconds": 60,
+    "measurement_seconds": 360,
+    "drain_seconds": 10,
+    "packet_deadline_s": 0.5,
+    "minimum_coverage": 1.0
+  },
+  "calibration_version": "s0-48121157660",
+  "host_policy": "Five methods in one block run sequentially on the same D-02-qualified host; reset native topology, routing, counters and outbox between methods.",
+  "method_mode": {
+    "M0": "benchmark",
+    "M1": "benchmark",
+    "M2": "benchmark",
+    "M3": "benchmark",
+    "M4": "oracle"
+  },
+  "order_seed": 0,
+  "faults": [],
+  "review_blocks": [
+    {
+      "block": 1,
+      "schedule_id": "S1_seed16",
+      "method_order": [
+        "M1",
+        "M0",
+        "M4",
+        "M3",
+        "M2"
+      ]
+    },
+    {
+      "block": 2,
+      "schedule_id": "S1_seed18",
+      "method_order": [
+        "M2",
+        "M1",
+        "M0",
+        "M4",
+        "M3"
+      ]
+    },
+    {
+      "block": 3,
+      "schedule_id": "S1_seed17",
+      "method_order": [
+        "M3",
+        "M2",
+        "M1",
+        "M0",
+        "M4"
+      ]
+    },
+    {
+      "block": 4,
+      "schedule_id": "S1_seed19",
+      "method_order": [
+        "M0",
+        "M4",
+        "M3",
+        "M2",
+        "M1"
+      ]
+    },
+    {
+      "block": 5,
+      "schedule_id": "S1_seed20",
+      "method_order": [
+        "M4",
+        "M3",
+        "M2",
+        "M1",
+        "M0"
+      ]
+    },
+    {
+      "block": 6,
+      "schedule_id": "S2a_seed18",
+      "method_order": [
+        "M1",
+        "M0",
+        "M4",
+        "M3",
+        "M2"
+      ]
+    },
+    {
+      "block": 7,
+      "schedule_id": "S2a_seed16",
+      "method_order": [
+        "M3",
+        "M2",
+        "M1",
+        "M0",
+        "M4"
+      ]
+    },
+    {
+      "block": 8,
+      "schedule_id": "S2a_seed19",
+      "method_order": [
+        "M4",
+        "M3",
+        "M2",
+        "M1",
+        "M0"
+      ]
+    },
+    {
+      "block": 9,
+      "schedule_id": "S2a_seed17",
+      "method_order": [
+        "M0",
+        "M4",
+        "M3",
+        "M2",
+        "M1"
+      ]
+    },
+    {
+      "block": 10,
+      "schedule_id": "S2a_seed20",
+      "method_order": [
+        "M2",
+        "M1",
+        "M0",
+        "M4",
+        "M3"
+      ]
+    },
+    {
+      "block": 11,
+      "schedule_id": "S2b_seed17",
+      "method_order": [
+        "M1",
+        "M0",
+        "M4",
+        "M3",
+        "M2"
+      ]
+    },
+    {
+      "block": 12,
+      "schedule_id": "S2b_seed19",
+      "method_order": [
+        "M2",
+        "M1",
+        "M0",
+        "M4",
+        "M3"
+      ]
+    },
+    {
+      "block": 13,
+      "schedule_id": "S2b_seed20",
+      "method_order": [
+        "M3",
+        "M2",
+        "M1",
+        "M0",
+        "M4"
+      ]
+    },
+    {
+      "block": 14,
+      "schedule_id": "S2b_seed16",
+      "method_order": [
+        "M4",
+        "M3",
+        "M2",
+        "M1",
+        "M0"
+      ]
+    },
+    {
+      "block": 15,
+      "schedule_id": "S2b_seed18",
+      "method_order": [
+        "M0",
+        "M4",
+        "M3",
+        "M2",
+        "M1"
+      ]
+    },
+    {
+      "block": 16,
+      "schedule_id": "S3_seed20",
+      "method_order": [
+        "M2",
+        "M1",
+        "M0",
+        "M4",
+        "M3"
+      ]
+    },
+    {
+      "block": 17,
+      "schedule_id": "S3_seed16",
+      "method_order": [
+        "M0",
+        "M4",
+        "M3",
+        "M2",
+        "M1"
+      ]
+    },
+    {
+      "block": 18,
+      "schedule_id": "S3_seed17",
+      "method_order": [
+        "M1",
+        "M0",
+        "M4",
+        "M3",
+        "M2"
+      ]
+    },
+    {
+      "block": 19,
+      "schedule_id": "S3_seed19",
+      "method_order": [
+        "M4",
+        "M3",
+        "M2",
+        "M1",
+        "M0"
+      ]
+    },
+    {
+      "block": 20,
+      "schedule_id": "S3_seed18",
+      "method_order": [
+        "M3",
+        "M2",
+        "M1",
+        "M0",
+        "M4"
+      ]
+    },
+    {
+      "block": 21,
+      "schedule_id": "S4_seed18",
+      "method_order": [
+        "M0",
+        "M4",
+        "M3",
+        "M2",
+        "M1"
+      ]
+    },
+    {
+      "block": 22,
+      "schedule_id": "S4_seed17",
+      "method_order": [
+        "M3",
+        "M2",
+        "M1",
+        "M0",
+        "M4"
+      ]
+    },
+    {
+      "block": 23,
+      "schedule_id": "S4_seed19",
+      "method_order": [
+        "M1",
+        "M0",
+        "M4",
+        "M3",
+        "M2"
+      ]
+    },
+    {
+      "block": 24,
+      "schedule_id": "S4_seed20",
+      "method_order": [
+        "M4",
+        "M3",
+        "M2",
+        "M1",
+        "M0"
+      ]
+    },
+    {
+      "block": 25,
+      "schedule_id": "S4_seed16",
+      "method_order": [
+        "M2",
+        "M1",
+        "M0",
+        "M4",
+        "M3"
+      ]
+    },
+    {
+      "block": 26,
+      "schedule_id": "S5_seed17",
+      "method_order": [
+        "M2",
+        "M1",
+        "M0",
+        "M4",
+        "M3"
+      ]
+    },
+    {
+      "block": 27,
+      "schedule_id": "S5_seed20",
+      "method_order": [
+        "M4",
+        "M3",
+        "M2",
+        "M1",
+        "M0"
+      ]
+    },
+    {
+      "block": 28,
+      "schedule_id": "S5_seed19",
+      "method_order": [
+        "M0",
+        "M4",
+        "M3",
+        "M2",
+        "M1"
+      ]
+    },
+    {
+      "block": 29,
+      "schedule_id": "S5_seed16",
+      "method_order": [
+        "M3",
+        "M2",
+        "M1",
+        "M0",
+        "M4"
+      ]
+    },
+    {
+      "block": 30,
+      "schedule_id": "S5_seed18",
+      "method_order": [
+        "M1",
+        "M0",
+        "M4",
+        "M3",
+        "M2"
+      ]
+    }
+  ],
+  "schedules": [
+    {
+      "schedule_id": "S1_seed16",
+      "scenario_id": "S1",
+      "seed": 16,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "718cc9e67fb469d52ba1ed02abda17e07020ce4b139432ce1210bba7037adc4d"
+    },
+    {
+      "schedule_id": "S1_seed17",
+      "scenario_id": "S1",
+      "seed": 17,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "d667138ebb5369e8bfb3cb95dcb8ece85e2863ef8b32fa0d07dc1567bb456a70"
+    },
+    {
+      "schedule_id": "S1_seed18",
+      "scenario_id": "S1",
+      "seed": 18,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "5a1b7fdb6c5a74bb48649b8518596451c278093b42abc9a568623184937cdd9b"
+    },
+    {
+      "schedule_id": "S1_seed19",
+      "scenario_id": "S1",
+      "seed": 19,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "b1925c16fc42d21429430508eacad9d2f35cbf29afcc0b444cc9bef1fe3752e7"
+    },
+    {
+      "schedule_id": "S1_seed20",
+      "scenario_id": "S1",
+      "seed": 20,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "0615d4a404934e8fb916f7c8b301bb53752f3feee3c221f2e9d5565a80d4f232"
+    },
+    {
+      "schedule_id": "S2a_seed16",
+      "scenario_id": "S2a",
+      "seed": 16,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "e86c4c7ae744ef45d761c9af0d426ec0e8aad0996fa1ed642f2e80256326e9b9"
+    },
+    {
+      "schedule_id": "S2a_seed17",
+      "scenario_id": "S2a",
+      "seed": 17,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "c8361944f74414449531958614ef772328dcd113409d929fed82b124b808e39c"
+    },
+    {
+      "schedule_id": "S2a_seed18",
+      "scenario_id": "S2a",
+      "seed": 18,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "236be995dab01022806af50b7afc6cf6d12e74a0973dc41e20a50120ba297abe"
+    },
+    {
+      "schedule_id": "S2a_seed19",
+      "scenario_id": "S2a",
+      "seed": 19,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "10abf202eaae1033aa78e4b1ba05280d4ef1cc81913700e08e3bb4582fb46604"
+    },
+    {
+      "schedule_id": "S2a_seed20",
+      "scenario_id": "S2a",
+      "seed": 20,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "3f08670eaf79205b8fff488ebef3fc6ad5e6b02bae04288e6afa4fc1fbe30ef6"
+    },
+    {
+      "schedule_id": "S2b_seed16",
+      "scenario_id": "S2b",
+      "seed": 16,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "ab052da562e4895dfb2d03ea85cf6f48eeba885758cec48c56d95029cfd2f977"
+    },
+    {
+      "schedule_id": "S2b_seed17",
+      "scenario_id": "S2b",
+      "seed": 17,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "1e9670a66aee1c3dc9bbeb864c1bcd02d902cac19829605d886dafed1539505a"
+    },
+    {
+      "schedule_id": "S2b_seed18",
+      "scenario_id": "S2b",
+      "seed": 18,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "116085733f0c532567a4cef3ef23b5ac64b9e7d69aa6308a641c8d87b0b2b79e"
+    },
+    {
+      "schedule_id": "S2b_seed19",
+      "scenario_id": "S2b",
+      "seed": 19,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "a06a799d822780bdf45892bc5f19a9753c8371c6d1bd472c3d5e32a25898ed48"
+    },
+    {
+      "schedule_id": "S2b_seed20",
+      "scenario_id": "S2b",
+      "seed": 20,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "e74b45e7f46f42ddd62b4e426fe07ffaf7b2479480f395f1bbd07cc73360d6a2"
+    },
+    {
+      "schedule_id": "S3_seed16",
+      "scenario_id": "S3",
+      "seed": 16,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "2fd3a0c5309f40b92c2484d85cd7ac7725942e1ef70ef349f856bd63590ca6e1"
+    },
+    {
+      "schedule_id": "S3_seed17",
+      "scenario_id": "S3",
+      "seed": 17,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "557a60908077a16104432145ef8c98852f0783684a613255915fdf0261e7837b"
+    },
+    {
+      "schedule_id": "S3_seed18",
+      "scenario_id": "S3",
+      "seed": 18,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "ed63bd6a6691b2041ac1ca88126a7ffbb6811216a4072c21c205b363d751c3b5"
+    },
+    {
+      "schedule_id": "S3_seed19",
+      "scenario_id": "S3",
+      "seed": 19,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "03170936d74881c77f5c311f647ba2c661a1bd754d675126a90fcf1f97a40aea"
+    },
+    {
+      "schedule_id": "S3_seed20",
+      "scenario_id": "S3",
+      "seed": 20,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "3a20808ccdcc88b7f6154223fef2b3e64d2d62b1a162e4fc0b44f1844909efe8"
+    },
+    {
+      "schedule_id": "S4_seed16",
+      "scenario_id": "S4",
+      "seed": 16,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "24419e2004b5ea3f590cd814b31cffa57a8727069f52b933ca5cd5fb4e70d82a"
+    },
+    {
+      "schedule_id": "S4_seed17",
+      "scenario_id": "S4",
+      "seed": 17,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "59f64b37836eb0daa7eeb2d84e87814b6ba1fbd8bb97a09a7e655ed019bea69a"
+    },
+    {
+      "schedule_id": "S4_seed18",
+      "scenario_id": "S4",
+      "seed": 18,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "696ca49170f3dd56f2ce0b63b838b0fd4dc8f99c88385c329699f44592196088"
+    },
+    {
+      "schedule_id": "S4_seed19",
+      "scenario_id": "S4",
+      "seed": 19,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "0ece8b7a4ec7e2cfadcbf59b23628918fa950f44dbe1261a67618f27d533cee0"
+    },
+    {
+      "schedule_id": "S4_seed20",
+      "scenario_id": "S4",
+      "seed": 20,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "bb8fa568d7c219ba308664c10036966879dbff1a01929219897146de53dbfffe"
+    },
+    {
+      "schedule_id": "S5_seed16",
+      "scenario_id": "S5",
+      "seed": 16,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "06991f5c20f9bd0b46c411342340ab6545055cc3e76702ac022a574bac3a4096"
+    },
+    {
+      "schedule_id": "S5_seed17",
+      "scenario_id": "S5",
+      "seed": 17,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "622d289e99d2cc56d52886687fd4d01154e4aa5f3bbdcda0108c9428ed3b6b92"
+    },
+    {
+      "schedule_id": "S5_seed18",
+      "scenario_id": "S5",
+      "seed": 18,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "6688674f1ef569520ead6bfcb387a2634f8dc66efe19f2016718061ac0a1a422"
+    },
+    {
+      "schedule_id": "S5_seed19",
+      "scenario_id": "S5",
+      "seed": 19,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "8fc77012b664aa1801bcf0ddc3f786b554e920a054f31dcdfa736246319f573d"
+    },
+    {
+      "schedule_id": "S5_seed20",
+      "scenario_id": "S5",
+      "seed": 20,
+      "split": "test",
+      "schedule_sha256": "d8d915c198caedefc62d94e5a9d543d0a6394e7b24f79b550d33622f7997131a",
+      "schedule_content_sha256": "65bfe0901703f69352ada55ebd0bc398f39696280aa3796791f68a92ccbe6a0b"
+    }
+  ]
+}

@@ -15,6 +15,7 @@
 
 ## Kiểm tra bổ sung trong đợt rà này
 
+- **Kiểm lại 2.419.200 dòng của ZIP lịch** có SHA-256 `25efaa3679ad921fd7bdd55beee5b07bbdd957ae759a85bb5e790f1485c5cf4c`. Mỗi lịch đủ 420 bin × 48 luồng. Không có seed hoặc chuỗi nhu cầu giống hệt xuyên split. Header CSV thiếu `parent_family_id`. Hash tệp model và `ml_config.json` của H1/H5 đều khớp khai báo deployment. [ZIP lịch](../../network/traffic_schedules/demand_plan.zip) · [Deployment H1](../../ml/saved_models/offline-L30-H1/deployment.yaml) · [Deployment H5](../../ml/saved_models/offline-L30-H5/deployment.yaml)
 - **133 ca hồi quy đạt** trên ứng viên với Python 3.11 và bộ thư viện khoá trong CI. Phạm vi gồm launcher và plan, ACK/replay/recovery của Runner, CBC timeout có incumbent và hậu kiểm, kiểm epsilon và chuẩn hóa ML/G0, reset/missing và tính lại chỉ số. Đây là kiểm tra hồi quy cục bộ. [Hồi quy Runner](../../integration/tests/test_runner_lifecycle_recovery.py) · [Hồi quy G0](../../optimization/tests/test_conflict_regressions.py) · [Hồi quy benchmark](../../testing/tests/test_benchmark_tools.py)
 - **33 ca kiểm thêm về hợp đồng G0–SDN, restart SDN và audit Runner đạt khi chạy lại.** Lần đầu trên Windows cục bộ, một ca MILP trả `KEPT` thay vì `APPLY_REQUESTED`. Ca riêng đạt khi chạy lại, lặp cùng fixture 30/30 lần ra `APPLY_REQUESTED`, và chạy lại cả nhóm đạt 33/33. Chưa xác định nguyên nhân lần trượt. CI Ubuntu trên ứng viên và pilot Xeon đều có bằng chứng reroute đã xác minh. [Ca hợp đồng MILP](../../optimization/tests/test_optimization_sdn_contract.py)
 - **Launcher thực đã từ chối 3/3 biến thể cấu hình** khi gọi với `--execute` và fixture lập lịch tổng hợp. Thiếu URL demand, thiếu URL telemetry hoặc thiếu `DATA_API_KEY` đều thoát mã 1 đúng nguyên nhân. Bản đối chứng chỉ kiểm cấu hình, thoát 0. Không có manifest đã bind hay tệp tiến trình mới trong cả bốn lượt. Phần ca âm startup TC-R03 có bằng chứng CLI trên ứng viên. [Kết quả CLI](../../testing/baselines/2026_11_30/evidence/pass_system_launcher_preflight_20261210.json) · [Launcher](../../integration/orchestration/launcher.py)
@@ -33,9 +34,26 @@ Hai lượt được giữ trong benchmark với read-back hợp lệ và termin
 
 ### TC-I01 trên đúng ứng viên
 
-Run `48361870034` dùng H1/M3, `S1_seed11`, deadline gói 0,5 giây và chỉ chấp nhận Xeon 6975P-C. Pilot 1 đạt ở attempt 2. Runner ghi 330/330 Snapshot trong 200 ms và 330/330 tick vào Optimization còn ít nhất 400 ms, thấp nhất 608,417 ms. Có 330 batch Forecast `READY`, 328 DecisionBatch, 4 batch đổi tổng cộng 16 luồng đã xác minh. PostgreSQL `ok`, Runner `FINALIZED`, validator `VALID` với 100% độ phủ packet/fabric. Các job trên EPYC 9V74/7763 dừng trước khi chạy lab. [Run native](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48361870034) · [Job pilot 1](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48361870034/job/148511322254) · [Artifact pilot 1](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48361870034/artifacts/16312563449)
+Run `48361870034` có **2/2 pilot đạt** trên H1/M3, `S1_seed11`, deadline gói 0,5 giây và Xeon 6975P-C. Mỗi pilot có 330/330 Snapshot trong 200 ms, 330/330 tick vào Optimization còn ít nhất 400 ms, 330 batch Forecast `READY`, 328 DecisionBatch và 4 batch đổi tổng cộng 16 luồng đã xác minh. PostgreSQL `ok`, Runner `FINALIZED` và validator `VALID` với 100% độ phủ packet/fabric. Các job trước đó trên EPYC 9V74/7763 dừng ở preflight trước khi chạy lab. [Run native](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48361870034)
 
-Manifest pilot 1 ghi `config_hash=5e4a510c5782741b73900603f7733eb1c3c8e6dd06180532d7ffc54fa3f084c8`, `model_sha256=cc3e7a24a5ad9f2e39471efca210650b1f6562cc06505c06592f9404970726d1`, `ml_config_hash=27a1e1076203b06b3ce4fbbf6eeb9df3d2526a62315b5479d43e3c6c1ea96887`, `optimizer_config_hash=sha256:8df92c41eb2db5f266e05e2431347d7dde6094d9ccd2f7caa19cc7e951106a60` và hiệu chuẩn `s0-48121157660`.
+| Pilot | Run ID và thời gian còn lại nhỏ nhất | Bằng chứng |
+|---|---|---|
+| 1 · attempt 2 | `ci-h1-m3-48361870034-2-1` · 608,417 ms | [Job](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48361870034/job/148511322254) · [Artifact](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48361870034/artifacts/16312563449) |
+| 2 · attempt 3 | `ci-h1-m3-48361870034-3-2` · 579,085 ms | [Job](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48361870034/job/148520849515) · [Artifact](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48361870034/artifacts/16315556759) |
+
+Model và cấu hình dùng chung gồm `model_sha256=cc3e7a24a5ad9f2e39471efca210650b1f6562cc06505c06592f9404970726d1`, `ml_config_hash=27a1e1076203b06b3ce4fbbf6eeb9df3d2526a62315b5479d43e3c6c1ea96887`, `optimizer_config_hash=sha256:8df92c41eb2db5f266e05e2431347d7dde6094d9ccd2f7caa19cc7e951106a60` và hiệu chuẩn `s0-48121157660`.
+
+Hash cấu hình gắn với `run_id` của pilot 1 là `5e4a510c5782741b73900603f7733eb1c3c8e6dd06180532d7ffc54fa3f084c8`, của pilot 2 là `5476596936879b6b0e719dec0ecdb057610c365391c94d77f1c373ba8cee5efb`.
+
+### Phạm vi native có thể kế thừa
+
+Hồ sơ SDN standalone có counter OVS và traffic chạy thật khi đổi `0x103` theo P1→P2→P1, cùng kiểm hold-down. Một báo cáo sau đó ghi có khôi phục 96 hàng demand và drain 8 event qua restart. Các lượt này ở nhánh SDN cũ với bản vá tại worktree và môi trường riêng. Chúng bổ sung lịch sử xác minh, còn ứng viên hiện tại cần bằng chứng cho phần vòng kín và các biến thể chưa có trace tương đương. [Báo cáo P1/P2](../../sdn/DYNAMIC_ROUTING_LIVE_VALIDATION_REPORT.md) · [Báo cáo restart SDN](../../sdn/SDN_FINAL_INTEGRATION_READINESS.md)
+
+| Ca cần thu thêm khi khóa danh sách live | Bằng chứng cần có |
+|---|---|
+| TC-S01X · AC-S01/S03 | Rule dump và probe thật trước/sau P1→P2→P1, gồm flow có demand bằng 0, chiều ngược và flow ngoài batch. Ghi hold-down theo timestamp xác minh và đối chiếu path/version với PostgreSQL. |
+| Recovery qua restart · AC-M03/O04/R02 | Làm gián đoạn khi journal còn pending, phục hồi trên cùng bound manifest và `run_id`. Ghi journal trước/sau, ACK và read-back SQL. Kiểm không phát Apply mới trong khi batch cũ chưa giải quyết, không ghi trùng, rồi xác minh drain và trạng thái cuối. [Lệnh recovery của Runner](../../integration/orchestration/runner.py) |
+| F08 có incumbent và F03 ngưỡng thật | Nếu cần live riêng, F08 phải ghi hậu kiểm nghiệm, deadline và Apply hoặc giữ tuyến đúng chính sách D-07. F03 phải quan sát STALE theo cấu hình phát hành và xác nhận không Apply ở tick đó. [Danh mục ca](../../testing/baselines/2026_11_30/test_cases.md) |
 
 ## Các mục cần xử lý trước khi ghi verdict
 

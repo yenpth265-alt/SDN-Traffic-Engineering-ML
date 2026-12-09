@@ -225,3 +225,8 @@ Các chênh lệch trên là thống kê mô tả. Tập test có 5 seed đượ
 | 28 | `S5_seed19` | Xeon 6975P-C | 1 | [48141165578](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48141165578) | [16211171908](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48141165578/artifacts/16211171908) | [16211026953](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48141165578/artifacts/16211026953) |
 | 29 | `S5_seed16` | Xeon 6975P-C | 3 | [48141166347](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48141166347) | [16244026911](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48141166347/artifacts/16244026911) | [16244081817](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48141166347/artifacts/16244081817) |
 | 30 | `S5_seed18` | Xeon 6975P-C | 1 | [48141171208](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48141171208) | [16210742012](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48141171208/artifacts/16210742012) | [16211745178](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48141171208/artifacts/16211745178) |
+
+### Quyết định G5 và bàn giao G6 — 09/12/2026
+
+- Runner/QA Thanh Nguyen Duc (`ndtchumoa`) chốt **G5 đạt** cho ma trận được duyệt với 30 khối, 150 lượt và đủ sáu scenario. [Hồ sơ kết quả G5 đã merge](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/pull/58)
+- [Báo cáo cuối G6](../../../docs/reports/g6-final-analysis.md) ghép M3 với M1/M2 theo scenario và seed, kèm đối chiếu artifact, kiểm tra độ nhạy theo seed và giới hạn về họ lịch. Trạng thái G6 chờ Runner/QA duyệt.

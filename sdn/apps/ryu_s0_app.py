@@ -383,6 +383,7 @@ class S0ControllerOrchestrator:
                     f"Unsupported demand_provider_mode {self._config.demand_provider_mode!r}; "
                     f"expected 'http_sqlite' or 'data_v1'."
                 )
+            test_stale_cutoff = os.environ.get("SDN_TEST_ONLY_STALE_CUTOFF")
             self._snapshot_creator = SnapshotCreator(
                 self._topology,
                 self._state_manager,
@@ -390,6 +391,7 @@ class S0ControllerOrchestrator:
                 config=SnapshotCreatorConfig(
                     config_version=self._config.config_version,
                     config_hash=self._config.config_hash,
+                    test_only_stale_cutoff=int(test_stale_cutoff) if test_stale_cutoff is not None else None,
                 ),
                 durable_hash_lookup=lambda rid, sid: (
                     self._data_publisher.lookup_snapshot_content_hash(rid, sid)

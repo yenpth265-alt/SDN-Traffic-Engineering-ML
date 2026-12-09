@@ -1,0 +1,250 @@
+{
+  "schema_version": 1,
+  "candidate_sha": "78c8505e0bb4a778e48b25fee9392aec6ed774c5",
+  "base": "4eb2ecaaad8e8e857dc0705ea23cfc86977a6e3f",
+  "evidence_scope": "Native disposable H1/M3 lab with F01 availability delay and F03 one-tick threshold simulation",
+  "jobs": [
+    {
+      "run_id": 48274207578,
+      "attempt": 1,
+      "pilot": 1,
+      "job_id": 148199587563,
+      "job_url": "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48274207578/job/148199587563",
+      "artifact_url": "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48274207578/artifacts/16270312114",
+      "github_artifact_digest": "sha256:c694a529c693eba971d822f3eb6d2592cfe416ea233eb3a412fbd85fce2f6080",
+      "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+      "verdict": {
+        "run_id": "ci-f01-m3-48274207578-1-1",
+        "fault_id": "F01",
+        "target_cutoff": 35,
+        "audit": {
+          "stage": "HISTORY_READINESS",
+          "cutoff": 35,
+          "run_id": "ci-f01-m3-48274207578-1-1",
+          "stages": [
+            {
+              "name": "RECOVERY",
+              "elapsed_ms": 65.006
+            },
+            {
+              "name": "ROUTING_GATE",
+              "elapsed_ms": 1.821
+            },
+            {
+              "name": "HISTORY_READINESS",
+              "elapsed_ms": 129.012
+            }
+          ],
+          "status": "SKIPPED_INCOMPLETE_HISTORY",
+          "tick_id": "35",
+          "history_valid": 1439,
+          "correlation_id": "ci-f01-m3-48274207578-1-1:35",
+          "planned_at_utc": "2026-12-09T09:52:34.058012Z",
+          "started_at_utc": "2026-12-09T09:52:34.059357Z",
+          "finished_at_utc": "2026-12-09T09:52:34.258096Z",
+          "history_expected": 1440,
+          "apply_deadline_utc": "2026-12-09T09:52:35.058012Z"
+        },
+        "resumed_at_cutoff": 36,
+        "postgresql_forecasts": 0,
+        "postgresql_decisions": 0,
+        "delayed_observation": {
+          "flow_group_id": "0x103",
+          "bin_index": 94,
+          "delay_s": 0.4
+        },
+        "postgresql_snapshots": 0
+      }
+    },
+    {
+      "run_id": 48274207578,
+      "attempt": 1,
+      "pilot": 2,
+      "job_id": 148199588071,
+      "job_url": "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48274207578/job/148199588071",
+      "artifact_url": "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48274207578/artifacts/16270176166",
+      "github_artifact_digest": "sha256:5fedcf853f5a7cd6fa325a853d1b42d6c9dbad05674ce89a48ae1e0b6122ad12",
+      "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+      "verdict": {
+        "run_id": "ci-f01-m3-48274207578-1-2",
+        "fault_id": "F01",
+        "target_cutoff": 35,
+        "audit": {
+          "stage": "HISTORY_READINESS",
+          "cutoff": 35,
+          "run_id": "ci-f01-m3-48274207578-1-2",
+          "stages": [
+            {
+              "name": "RECOVERY",
+              "elapsed_ms": 64.693
+            },
+            {
+              "name": "ROUTING_GATE",
+              "elapsed_ms": 1.69
+            },
+            {
+              "name": "HISTORY_READINESS",
+              "elapsed_ms": 125.425
+            }
+          ],
+          "status": "SKIPPED_INCOMPLETE_HISTORY",
+          "tick_id": "35",
+          "history_valid": 1439,
+          "correlation_id": "ci-f01-m3-48274207578-1-2:35",
+          "planned_at_utc": "2026-12-09T09:52:34.436680Z",
+          "started_at_utc": "2026-12-09T09:52:34.439067Z",
+          "finished_at_utc": "2026-12-09T09:52:34.634234Z",
+          "history_expected": 1440,
+          "apply_deadline_utc": "2026-12-09T09:52:35.436680Z"
+        },
+        "resumed_at_cutoff": 36,
+        "postgresql_forecasts": 0,
+        "postgresql_decisions": 0,
+        "delayed_observation": {
+          "flow_group_id": "0x103",
+          "bin_index": 94,
+          "delay_s": 0.4
+        },
+        "postgresql_snapshots": 0
+      }
+    },
+    {
+      "run_id": 48274213462,
+      "attempt": 2,
+      "pilot": 1,
+      "job_id": 148207087567,
+      "job_url": "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48274213462/job/148207087567",
+      "artifact_url": "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48274213462/artifacts/16269299812",
+      "github_artifact_digest": "sha256:5235c9eb4df448033d19fa5b6c723ef472997ff2bd9a08ae0563e87425309f87",
+      "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+      "verdict": {
+        "run_id": "ci-f03-m3-48274213462-2-1",
+        "fault_id": "F03",
+        "target_cutoff": 35,
+        "audit": {
+          "stage": "SNAPSHOT_DATA_ACK",
+          "cutoff": 35,
+          "run_id": "ci-f03-m3-48274213462-2-1",
+          "stages": [
+            {
+              "name": "RECOVERY",
+              "elapsed_ms": 63.927
+            },
+            {
+              "name": "ROUTING_GATE",
+              "elapsed_ms": 1.429
+            },
+            {
+              "name": "HISTORY_READINESS",
+              "elapsed_ms": 9.613
+            },
+            {
+              "name": "SNAPSHOT",
+              "elapsed_ms": 43.129
+            },
+            {
+              "name": "SNAPSHOT_DATA_ACK",
+              "elapsed_ms": 73.93
+            }
+          ],
+          "status": "SKIPPED_INVALID_SNAPSHOT",
+          "tick_id": "35",
+          "snapshot_id": "snap:ci-f03-m3-48274213462-2-1:t35:L30:v5",
+          "snapshot_ack": {
+            "http_ms": 64.642,
+            "attempts": 4,
+            "not_found": 3
+          },
+          "history_valid": 1440,
+          "state_version": 5,
+          "correlation_id": "ci-f03-m3-48274213462-2-1:35",
+          "planned_at_utc": "2026-12-09T10:04:59.028699Z",
+          "started_at_utc": "2026-12-09T10:04:59.030054Z",
+          "finished_at_utc": "2026-12-09T10:04:59.225737Z",
+          "history_expected": 1440,
+          "snapshot_quality": "STALE",
+          "apply_deadline_utc": "2026-12-09T10:05:00.028699Z",
+          "snapshot_as_of_utc": "2026-12-09T10:04:59.106116+00:00"
+        },
+        "resumed_at_cutoff": 36,
+        "postgresql_forecasts": 0,
+        "postgresql_decisions": 0,
+        "postgresql_snapshots": 1,
+        "snapshot_id": "snap:ci-f03-m3-48274213462-2-1:t35:L30:v5",
+        "snapshot_reason": "DATA_STALE",
+        "snapshot_payload_sha256": "1f5cb4140669b01a04e35f6ba960f746318a51c3fd47489234bd335c240a18d3",
+        "snapshot_age_s": 0.077417,
+        "simulated_stale_threshold_s": 0
+      }
+    },
+    {
+      "run_id": 48274213462,
+      "attempt": 1,
+      "pilot": 2,
+      "job_id": 148199609204,
+      "job_url": "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48274213462/job/148199609204",
+      "artifact_url": "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48274213462/artifacts/16268029751",
+      "github_artifact_digest": "sha256:b1aaa15673056356ab01a4445c8e72c0993546bbc1a697c130edd9038bc2aca4",
+      "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+      "verdict": {
+        "run_id": "ci-f03-m3-48274213462-1-2",
+        "fault_id": "F03",
+        "target_cutoff": 35,
+        "audit": {
+          "stage": "SNAPSHOT_DATA_ACK",
+          "cutoff": 35,
+          "run_id": "ci-f03-m3-48274213462-1-2",
+          "stages": [
+            {
+              "name": "RECOVERY",
+              "elapsed_ms": 64.134
+            },
+            {
+              "name": "ROUTING_GATE",
+              "elapsed_ms": 1.473
+            },
+            {
+              "name": "HISTORY_READINESS",
+              "elapsed_ms": 11
+            },
+            {
+              "name": "SNAPSHOT",
+              "elapsed_ms": 45.711
+            },
+            {
+              "name": "SNAPSHOT_DATA_ACK",
+              "elapsed_ms": 73.274
+            }
+          ],
+          "status": "SKIPPED_INVALID_SNAPSHOT",
+          "tick_id": "35",
+          "snapshot_id": "snap:ci-f03-m3-48274213462-1-2:t35:L30:v5",
+          "snapshot_ack": {
+            "http_ms": 63.985,
+            "attempts": 4,
+            "not_found": 3
+          },
+          "history_valid": 1440,
+          "state_version": 5,
+          "correlation_id": "ci-f03-m3-48274213462-1-2:35",
+          "planned_at_utc": "2026-12-09T09:52:48.464645Z",
+          "started_at_utc": "2026-12-09T09:52:48.465000Z",
+          "finished_at_utc": "2026-12-09T09:52:48.665800Z",
+          "history_expected": 1440,
+          "snapshot_quality": "STALE",
+          "apply_deadline_utc": "2026-12-09T09:52:49.464645Z",
+          "snapshot_as_of_utc": "2026-12-09T09:52:48.544075+00:00"
+        },
+        "resumed_at_cutoff": 36,
+        "postgresql_forecasts": 0,
+        "postgresql_decisions": 0,
+        "postgresql_snapshots": 1,
+        "snapshot_id": "snap:ci-f03-m3-48274213462-1-2:t35:L30:v5",
+        "snapshot_reason": "DATA_STALE",
+        "snapshot_payload_sha256": "3e149e7cbdedfd4df5223e6b911e5a3adfca4a3f05f5a95e66980f6b359612aa",
+        "snapshot_age_s": 0.07943,
+        "simulated_stale_threshold_s": 0
+      }
+    }
+  ]
+}

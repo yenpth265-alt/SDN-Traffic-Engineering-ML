@@ -298,7 +298,7 @@ jobs:
           wait "$diagnostics_pid" || true
           exit "${launcher_rc:-0}"
       - name: Summarize live evidence
-        if: always()
+        if: always() && env.PILOT_RUN_ID != ''
         run: |
           if [[ -z "$PILOT_RUN_ID" || ! -d "experiments/runs/$PILOT_RUN_ID" ]]; then exit 0; fi
           sudo chown -R "$(id -u):$(id -g)" "experiments/runs/$PILOT_RUN_ID"

@@ -1,23 +1,30 @@
 name: QA G5 S1_seed16 trial block
+run-name: ${{ github.ref_name == 'qa/h5-c-benchmark' && 'H5-C M3 benchmark (30 schedules)' || 'QA G5 S1_seed16 trial block' }}
 
 on:
   push:
-    branches: [qa/g5-s1-seed16-block]
+    branches: [qa/g5-s1-seed16-block, qa/h5-c-benchmark]
     paths:
       - .github/workflows/qa_g5_seed16_trial.yml
       - testing/scripts/g5_seed16_trial.py
+      - testing/baselines/2026_11_30/experimental/optimization_h5.yaml
 
 permissions:
   contents: read
 
 concurrency:
-  group: qa-g5-s1-seed16
+  group: ${{ github.ref_name == 'qa/h5-c-benchmark' && 'qa-h5-c-benchmark' || 'qa-g5-s1-seed16' }}
   cancel-in-progress: false
 
 jobs:
   block:
     runs-on: ubuntu-24.04
     timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        block: ${{ fromJSON(github.ref_name == 'qa/h5-c-benchmark' && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30]' || '[0]') }}
     services:
       postgres:
         image: postgres:17
@@ -31,6 +38,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       CANDIDATE: ${{ github.sha }}
+      H5_BLOCK: ${{ matrix.block }}
       DATA_URL: http://172.31.240.1:8000
       SDN_URL: http://127.0.0.1:18080
       PYTHONUNBUFFERED: '1'
@@ -166,12 +174,31 @@ jobs:
                   print(f"::add-mask::{value}")
                   dst.write(f"{key}={value}\n")
           PY
-      - name: Execute the five-method trial on the same host
-        run: .venv-runner/bin/python -u -m testing.scripts.g5_seed16_trial
+      - name: Execute the authorized benchmark
+        id: benchmark
+        run: |
+          args=()
+          if [[ "$H5_BLOCK" != "0" ]]; then args=(--h5-block "$H5_BLOCK"); fi
+          .venv-runner/bin/python -u -m testing.scripts.g5_seed16_trial "${args[@]}"
+      - name: Collect H5 benchmark summary
+        if: always() && matrix.block != 0 && steps.benchmark.outcome != 'skipped'
+        run: |
+          mkdir -p g5-summary
+          for name in protocol.json block-results.json host.txt; do
+            if [[ -f "g5-evidence/$name" ]]; then cp "g5-evidence/$name" g5-summary/; fi
+          done
+          (cd g5-evidence && find . -type f | LC_ALL=C sort) > g5-summary/raw-inventory.txt
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && (matrix.block == 0 || steps.benchmark.outcome != 'skipped')
         with:
-          name: g5-s1-seed16-m0-m4-raw
+          name: ${{ matrix.block == 0 && 'g5-s1-seed16-m0-m4-raw' || format('h5-c-block-{0}-raw-attempt-{1}', matrix.block, github.run_attempt) }}
           path: candidate/g5-evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.block != 0 && steps.benchmark.outcome != 'skipped'
+        with:
+          name: h5-c-block-${{ matrix.block }}-summary-attempt-${{ github.run_attempt }}
+          path: candidate/g5-summary/
           if-no-files-found: error
           retention-days: 30

@@ -95,6 +95,13 @@ Các case bổ sung dưới đây bảo toàn kiểm tra định lượng; chưa
 |---|---|---|---|---|
 | TC-O06 | AC-O01/O03 IF-11/12 | Canonical fixture parse; Data Decision; absent tick rejects; hash namespaces; fixed reasons and trigger audit | 302 regression CI on 4aca4e3; PR #9 tests PASS | optimization/tests/test_conflict_regressions.py; G0/Data/SDN |
 | TC-M05 | AC-M05 IF-08/09/10 | H1 48 and H5 240; native RF on same synthetic L30 history; hash/model load; Data validation; Runner registration; G0 mean final H; separate run IDs | PASS_LOCAL_REPORTED: 1/1, 22.40s; Python 3.11.15; [log](evidence/tc_m05_local_20261130.log); no PG/live claim | testing/tests/test_baseline_h5_contract.py; QA/ML/G0/Runner |
-| TC-I06 | AC-I06 IF-09/10 | Actual H5 output via PostgreSQL API, READY=240, exact replay, no partial writes; G0 receives matched horizon | NOT_RUN; controlled DB required | QA/Data/ML/G0, extend PostgreSQL integration | 
+| TC-I06 | AC-I06 IF-09/10 | Actual H5 output via PostgreSQL API, READY=240, exact replay, no partial writes, matched horizon at G0 | **PASS_CI (H5-A)** trên `main@d3050f8`, PostgreSQL 17 và Python 3.11. Model H5 thật đọc 1.440 hàng lịch sử và ghi 240 hàng READY. Batch thiếu hàng hoặc sai kiểu trả 422 và ghi 0 hàng. Replay chèn 0 hàng, payload đổi trả 409. G0 tính trung bình trên H=5 và cấu hình H1 từ chối batch H5. [Log TC-I06](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48249255468/job/148115281943#step:9:1) | `testing/scripts/test_postgresql_h5_i06.py` (QA/Data/ML/G0) |
 
-TC-M05 passed locally (user-reported terminal output); it is not part of the 302 historical CI result. TC-I06 actual model through PostgreSQL remains NOT_RUN; owner acceptance and live experiment remain pending.
+Kết quả TC-M05 được ghi nhận từ log chạy cục bộ ngày 30/11. TC-I06 bổ sung bằng chứng PostgreSQL trong CI ngày 09/12. H5-B và H5-C ghi nhận riêng kết quả chạy native.
+
+## Kiểm chứng H5 native ngày 09/12
+
+| Mốc | Phạm vi kiểm chứng | Kết quả |
+|---|---|---|
+| H5-B | Hai pilot H5/M3 `S1_seed11` trên Intel Xeon 6975P-C đạt D-02, cùng tiêu chí vòng kín và timing của TC-I01 | **2/2 lượt đạt**. PostgreSQL xác nhận 326 và 325 batch READY, đủ 240 hàng mỗi batch. Kiểm tra vòng kín `VERIFIED`, validator dữ liệu thô `VALID`. Cả 326/326 và 325/325 tick vào Optimization đều còn ít nhất 400 ms. [Pilot 1](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48250358871/job/148126389665) · [Pilot 2](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48250358871/job/148119540892) |
+| H5-C | M3-H5 ghép với M3-H1 đã có theo lịch, seed và SHA-256 lịch, cùng hiệu chuẩn `s0-48121157660` và ngưỡng gói 0,5 s | **30/30 cặp VALID**, độ phủ packet/fabric 100% ở cả hai phía. Mỗi batch H5 READY có 240 hàng. [Run H5-C](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48256291881) · [Bằng chứng từng cặp](evidence/h5_c_pairs_20261209.csv) |

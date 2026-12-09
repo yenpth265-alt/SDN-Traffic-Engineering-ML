@@ -106,7 +106,7 @@ CI current: [46281652583](https://github.com/yenpth265-alt/SDN-Traffic-Engineeri
 |---|---|---|---|
 | D-06 | reason NO_IMPROVEMENT vs BELOW_IMPROVEMENT | Code dùng NO_IMPROVEMENT; đề xuất giữ để đồng bộ Data/SDN, chưa approval | G0/Data/SDN |
 | D-07 | Feasible và max_gap | Code hiện chấp nhận Optimal hoặc Feasible có hậu kiểm; cần thống nhất policy/max_gap trước G4 | G0/SDN/QA |
-| D-08 | H1/H5 | H1 default; H5 experimental riêng (mean H final, same schedule/seed, separate run_id/hashes); TC-M05 PASS_LOCAL_REPORTED; TC-I06 NOT_RUN cần ML/G0/Runner/Data xác nhận | ML/G0/Runner/Data/QA |
+| D-08 | H1/H5 | H1 là cấu hình mặc định. H5 đã chạy native trong phạm vi thực nghiệm H5-A đến H5-C. TC-I06 PASS_CI, hai pilot H5/M3 đạt và benchmark có 30/30 cặp VALID. Hồ sơ cập nhật chờ duyệt. [Bằng chứng D-08](#cập-nhật-d-08-sau-h5-a-đến-h5-c--09122026) | ML/G0/Runner/Data/QA |
 
 ## 7. Hồ sơ sign-off
 
@@ -115,7 +115,7 @@ Xem [signoff_records.json](signoff_records.json) và [signoff_review.md](signoff
 ### Evidence update — TC-M05, 30/11/2026
 
 - PASS_LOCAL_REPORTED: 1/1, 22.40 s, Windows, Python 3.11.15; [terminal evidence](evidence/tc_m05_local_20261130.log). Provider H1/H5, Data schema, Runner binding and G0 mean verified within synthetic L30 scope.
-- TC-I06 (native H5 through PostgreSQL) remains NOT_RUN. D-08 approval, G1 formal sign-off and G2 launch are unchanged. No owner signature is inferred.
+- Tại thời điểm ghi nhận TC-M05 ngày 30/11, TC-I06 và phần chạy H5 native còn chờ kiểm chứng. [Cập nhật D-08 ngày 09/12](#cập-nhật-d-08-sau-h5-a-đến-h5-c--09122026)
 
 ### Evidence update — TC-I01, 06/12/2026
 
@@ -248,3 +248,13 @@ Bản sao lưu gồm 30 tệp ZIP log và dữ liệu thô cùng 30 tệp ZIP t�
 
 - [Manifest bản sao lưu](evidence/g5-h1-archive/manifest.json) ghi tên tệp, dung lượng, SHA-256, run, attempt và URL nguồn cho từng artifact.
 - [SHA256SUMS.txt](evidence/g5-h1-archive/SHA256SUMS.txt) dùng để đối chiếu 60 tệp ZIP trong thư mục sao lưu.
+
+### Cập nhật D-08 sau H5-A đến H5-C — 09/12/2026
+
+Phạm vi thực nghiệm H5 được mở lại để kiểm chứng PostgreSQL, chạy hai pilot native và đối chiếu 30 lịch với M3-H1 đã có. H1 là cấu hình mặc định. H5 dùng profile, model, run ID và hash riêng. G0 lấy trung bình các giá trị dự báo cuối cùng trên H=5. Cập nhật này chờ Runner/QA duyệt để ghi nhận phạm vi và kết luận.
+
+- **H5-A — TC-I06 PASS_CI.** `main@d3050f8c5c18b79cde55f0254560a831820379ce` đã qua workflow PostgreSQL trên PG17/Python 3.11. Model H5 thật dùng 1.440 hàng lịch sử. PostgreSQL nhận 240 hàng READY, replay chèn 0 hàng, payload đổi trả 409 và batch lỗi không ghi một phần. G0 đọc đúng H=5. [Log TC-I06](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48249255468/job/148115281943#step:9:1)
+- **H5-B — hai pilot H5/M3 native đạt.** Cả hai dùng `S1_seed11` và Xeon 6975P-C đạt D-02, với xác minh vòng kín và validator dữ liệu thô đạt. PostgreSQL đọc lại 326 và 325 batch READY, đều đủ 240 hàng. Ngân sách vào Optimization thấp nhất lần lượt là 4.575,3 ms và 4.591,8 ms, đạt ngưỡng 400 ms ở mọi tick vào Optimization. Hai pilot chạy mã `main@d3050f8` trước khi workflow H1/H5 được merge. [Run H5-B](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48250358871) · [PR #64](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/pull/64)
+- **H5-C — 30/30 cặp VALID.** Checkout benchmark H5 `6aaa7b6d50c4e1814dcefacea26d56b33396d5d6` dựa trên main sau PR #64. H1 lấy từ G5 ở `b948d93633d63217dcf56828247e2ba6dfb2a541`. Mỗi cặp khớp lịch, seed, SHA-256 lịch và hiệu chuẩn `s0-48121157660`. Hai phía đạt D-02 và độ phủ packet/fabric 100%, với 22/30 cặp trùng model CPU. [Run H5-C](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48256291881/attempts/5) · [Bằng chứng từng cặp](evidence/h5_c_pairs_20261209.csv)
+
+**Kết luận D-08 đề nghị duyệt.** H5 đã chạy native. Dữ liệu 30 cặp chưa cho thấy H5 cải thiện hiệu quả định tuyến nhất quán. Các khoảng tái mẫu trên năm nhóm seed đều chứa 0. Phạm vi quyết định là kiểm chứng thực nghiệm H5, còn phạm vi nghiệm thu toàn hệ thống theo tiêu chí PASS_SYSTEM hiện hành. [Kết quả và giới hạn phân tích](../../../docs/reports/project-handoff.md#kết-quả-h5-a-đến-h5-c)

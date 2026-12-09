@@ -224,9 +224,12 @@ def execute(args, plan, profile, delivery):
         evidence["runtime_fault"] = runner.runtime_fault
     input_fault = os.environ.get("PILOT_INPUT_FAULT", "")
     if input_fault:
-        require(input_fault in {"F01", "F03"} and plan["profile"] == "H1" and plan["mode"] == "live"
+        require(input_fault in {"F01", "F03", "F06"} and plan["profile"] == "H1" and plan["mode"] == "live"
                 and run["run_id"].startswith(f"ci-{input_fault.lower()}-"), "Invalid native input fault pilot")
         evidence["input_fault"] = {"fault_id": input_fault, "target_cutoff": 35}
+        if input_fault == "F06":
+            from testing.scripts.release_fault_probe import install_invalid_outputs
+            evidence["input_fault"]["targets"] = install_invalid_outputs(runner.forecast_runner.predictor)
     runner_http = JsonHTTP(profile["data_base_url"], {"X-API-Key": os.environ["SDN_RUNNER_KEY"]}, 3)
     network_http = JsonHTTP(profile["data_base_url"], {"X-API-Key": delivery["env"]["DATA_API_KEY"]}, 3)
     sdn_http = JsonHTTP(profile["sdn_base_url"], {"X-SDN-Token": os.environ["SDN_NORTHBOUND_TOKEN"]}, 2)

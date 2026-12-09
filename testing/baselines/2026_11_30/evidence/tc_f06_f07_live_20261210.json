@@ -1,0 +1,384 @@
+{
+  "schema_version": 1,
+  "candidate_sha": "a3130273c0bfd117057f82f107fe8a13432abdf2",
+  "schedule_id": "S1_seed11",
+  "profile": "H1",
+  "method": "M3",
+  "scope": "F06 invalid outputs rejected before publishing and F07 launcher startup rejects pinned deployment changes",
+  "pilots": [
+    {
+      "run_id": 48351198116,
+      "attempt": 4,
+      "pilot": 1,
+      "job_id": 148482885117,
+      "job_url": "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48351198116/job/148482885117",
+      "artifact_url": "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48351198116/artifacts/16310771768",
+      "github_artifact_digest": "sha256:6053806fe9df9132dfff26f7d864b569d385a6398754a2038075a78585b0cb9a",
+      "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+      "f06": {
+        "run_id": "ci-f06-m3-48351198116-4-1",
+        "checkout": "a3130273c0bfd117057f82f107fe8a13432abdf2",
+        "verdicts": [
+          {
+            "cutoff": 35,
+            "variant": "NaN",
+            "snapshot_id": "snap:ci-f06-m3-48351198116-4-1:t35:L30:v5",
+            "audit": {
+              "counts": {
+                "native": 5,
+                "skipped": 1,
+                "eligible": 6,
+                "fallback": 0
+              },
+              "method": "rf",
+              "reason": "FORECAST_INVALID: raw prediction contains missing/NaN/infinite values",
+              "status": "INVALID",
+              "fallback": false,
+              "forecast_ms": 10.267596999995021,
+              "snapshot_id": "snap:ci-f06-m3-48351198116-4-1:t35:L30:v5",
+              "snapshot_http_sha256": "fb086c02b70943c9779181dde865b0352032dc72fff5458220ef6dbca5bb70c4"
+            },
+            "postgresql_forecasts": 0,
+            "postgresql_decisions": 0,
+            "runner_status": "SKIPPED_FORECAST",
+            "routing_version": 5,
+            "resumed_at_cutoff": 36
+          },
+          {
+            "cutoff": 40,
+            "variant": "Inf",
+            "snapshot_id": "snap:ci-f06-m3-48351198116-4-1:t40:L30:v6",
+            "audit": {
+              "counts": {
+                "native": 9,
+                "skipped": 2,
+                "eligible": 11,
+                "fallback": 0
+              },
+              "method": "rf",
+              "reason": "FORECAST_INVALID: raw prediction contains missing/NaN/infinite values",
+              "status": "INVALID",
+              "fallback": false,
+              "forecast_ms": 10.759571999983564,
+              "snapshot_id": "snap:ci-f06-m3-48351198116-4-1:t40:L30:v6",
+              "snapshot_http_sha256": "915d3457368ecbb00c522932e13c9fbb995498954d6c4aff0cef2353f1b78e46"
+            },
+            "postgresql_forecasts": 0,
+            "postgresql_decisions": 0,
+            "runner_status": "SKIPPED_FORECAST",
+            "routing_version": 6,
+            "resumed_at_cutoff": 41
+          },
+          {
+            "cutoff": 45,
+            "variant": "shape",
+            "snapshot_id": "snap:ci-f06-m3-48351198116-4-1:t45:L30:v6",
+            "audit": {
+              "counts": {
+                "native": 13,
+                "skipped": 3,
+                "eligible": 16,
+                "fallback": 0
+              },
+              "method": "rf",
+              "reason": "FORECAST_INVALID: RF output shape mismatch",
+              "status": "INVALID",
+              "fallback": false,
+              "forecast_ms": 11.612931000001936,
+              "snapshot_id": "snap:ci-f06-m3-48351198116-4-1:t45:L30:v6",
+              "snapshot_http_sha256": "e625727a54faf829b0c75088c7c65ebce269a3b8e8a6b1ce82f6014c8f75980b"
+            },
+            "postgresql_forecasts": 0,
+            "postgresql_decisions": 0,
+            "runner_status": "SKIPPED_FORECAST",
+            "routing_version": 6,
+            "resumed_at_cutoff": 46
+          },
+          {
+            "cutoff": 50,
+            "variant": "offset_type",
+            "snapshot_id": "snap:ci-f06-m3-48351198116-4-1:t50:L30:v6",
+            "audit": {
+              "counts": {
+                "native": 18,
+                "skipped": 3,
+                "eligible": 21,
+                "fallback": 0
+              },
+              "method": "rf",
+              "reason": "FORECAST_INVALID: Forecast offsets must be strict integers",
+              "source": "rf_v1",
+              "status": "INVALID",
+              "fallback": false,
+              "issued_at": "2026-12-09T16:57:13.516410Z",
+              "row_count": 48,
+              "forecast_ms": 24.224801999991996,
+              "snapshot_id": "snap:ci-f06-m3-48351198116-4-1:t50:L30:v6",
+              "snapshot_http_sha256": "5aa3b8f6d4da4ea1d76909c7364c68a6e570dfde73de8647140d231e90e4b72a"
+            },
+            "postgresql_forecasts": 0,
+            "postgresql_decisions": 0,
+            "runner_status": "SKIPPED_FORECAST",
+            "routing_version": 6,
+            "resumed_at_cutoff": 51
+          },
+          {
+            "cutoff": 55,
+            "variant": "missing_row",
+            "snapshot_id": "snap:ci-f06-m3-48351198116-4-1:t55:L30:v6",
+            "audit": {
+              "counts": {
+                "native": 23,
+                "skipped": 3,
+                "eligible": 26,
+                "fallback": 0
+              },
+              "method": "rf",
+              "reason": "FORECAST_INVALID: Forecast must contain exactly 48 x H rows",
+              "source": "rf_v1",
+              "status": "INVALID",
+              "fallback": false,
+              "issued_at": "2026-12-09T16:57:18.504934Z",
+              "row_count": 48,
+              "forecast_ms": 25.13908100002027,
+              "snapshot_id": "snap:ci-f06-m3-48351198116-4-1:t55:L30:v6",
+              "snapshot_http_sha256": "c246ffa01bc81015df554c35eec7afed2b5f2550979185dee58b4c180bfa9f0c"
+            },
+            "postgresql_forecasts": 0,
+            "postgresql_decisions": 0,
+            "runner_status": "SKIPPED_FORECAST",
+            "routing_version": 6,
+            "resumed_at_cutoff": 56
+          }
+        ]
+      },
+      "f07": {
+        "checkout": "a3130273c0bfd117057f82f107fe8a13432abdf2",
+        "config_hash": "fcc4dbf8743d060ec70e1d400f0abe7408b61f9a0ea2b9e1e54a43c3411a8073",
+        "run_id": "ci-f06-m3-48351198116-4-1",
+        "command": [
+          "/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-runner/bin/python",
+          "-m",
+          "integration.orchestration.launcher",
+          "experiments/runs/ci-f06-m3-48351198116-4-1/manifest.plan.json",
+          "--execute",
+          "--approval-file",
+          "experiments/runs/ci-f06-m3-48351198116-4-1/qa_approval.json"
+        ],
+        "cases": [
+          {
+            "case": "model_sha256",
+            "exit_code": 1,
+            "diagnostic": "Deployment model_sha256 differs from baseline",
+            "native_started": false
+          },
+          {
+            "case": "ml_config_sha256",
+            "exit_code": 1,
+            "diagnostic": "Deployment ml_config_sha256 differs from baseline",
+            "native_started": false
+          },
+          {
+            "case": "lookback_L",
+            "exit_code": 1,
+            "diagnostic": "Deployment lookback_L differs from baseline",
+            "native_started": false
+          },
+          {
+            "case": "model_version",
+            "exit_code": 1,
+            "diagnostic": "Deployment model_version differs from baseline",
+            "native_started": false
+          }
+        ]
+      }
+    },
+    {
+      "run_id": 48351198116,
+      "attempt": 1,
+      "pilot": 2,
+      "job_id": 148471959245,
+      "job_url": "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48351198116/job/148471959245",
+      "artifact_url": "https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48351198116/artifacts/16310315934",
+      "github_artifact_digest": "sha256:cdb112d62a58640e6a78a79af91e2554d273f9dd33697c2e6a652d10d340d483",
+      "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+      "f06": {
+        "run_id": "ci-f06-m3-48351198116-1-2",
+        "checkout": "a3130273c0bfd117057f82f107fe8a13432abdf2",
+        "verdicts": [
+          {
+            "cutoff": 35,
+            "variant": "NaN",
+            "snapshot_id": "snap:ci-f06-m3-48351198116-1-2:t35:L30:v5",
+            "audit": {
+              "counts": {
+                "native": 5,
+                "skipped": 1,
+                "eligible": 6,
+                "fallback": 0
+              },
+              "method": "rf",
+              "reason": "FORECAST_INVALID: raw prediction contains missing/NaN/infinite values",
+              "status": "INVALID",
+              "fallback": false,
+              "forecast_ms": 10.880072999952972,
+              "snapshot_id": "snap:ci-f06-m3-48351198116-1-2:t35:L30:v5",
+              "snapshot_http_sha256": "7bd55f25be08197639d4da245e3238bce19a7013558f26f31be4d4015a2df705"
+            },
+            "postgresql_forecasts": 0,
+            "postgresql_decisions": 0,
+            "runner_status": "SKIPPED_FORECAST",
+            "routing_version": 5,
+            "resumed_at_cutoff": 36
+          },
+          {
+            "cutoff": 40,
+            "variant": "Inf",
+            "snapshot_id": "snap:ci-f06-m3-48351198116-1-2:t40:L30:v6",
+            "audit": {
+              "counts": {
+                "native": 9,
+                "skipped": 2,
+                "eligible": 11,
+                "fallback": 0
+              },
+              "method": "rf",
+              "reason": "FORECAST_INVALID: raw prediction contains missing/NaN/infinite values",
+              "status": "INVALID",
+              "fallback": false,
+              "forecast_ms": 10.934465000048021,
+              "snapshot_id": "snap:ci-f06-m3-48351198116-1-2:t40:L30:v6",
+              "snapshot_http_sha256": "0f97d037859a9c37c04ba4aaedfcbd2aa2baa03fbc52ecc3356cb3e403827e45"
+            },
+            "postgresql_forecasts": 0,
+            "postgresql_decisions": 0,
+            "runner_status": "SKIPPED_FORECAST",
+            "routing_version": 6,
+            "resumed_at_cutoff": 41
+          },
+          {
+            "cutoff": 45,
+            "variant": "shape",
+            "snapshot_id": "snap:ci-f06-m3-48351198116-1-2:t45:L30:v6",
+            "audit": {
+              "counts": {
+                "native": 13,
+                "skipped": 3,
+                "eligible": 16,
+                "fallback": 0
+              },
+              "method": "rf",
+              "reason": "FORECAST_INVALID: RF output shape mismatch",
+              "status": "INVALID",
+              "fallback": false,
+              "forecast_ms": 11.407708000035655,
+              "snapshot_id": "snap:ci-f06-m3-48351198116-1-2:t45:L30:v6",
+              "snapshot_http_sha256": "277daeef7eef270d32bf5858dfd147976a39cd4aa5023cf01294dbe220f02aae"
+            },
+            "postgresql_forecasts": 0,
+            "postgresql_decisions": 0,
+            "runner_status": "SKIPPED_FORECAST",
+            "routing_version": 6,
+            "resumed_at_cutoff": 46
+          },
+          {
+            "cutoff": 50,
+            "variant": "offset_type",
+            "snapshot_id": "snap:ci-f06-m3-48351198116-1-2:t50:L30:v6",
+            "audit": {
+              "counts": {
+                "native": 18,
+                "skipped": 3,
+                "eligible": 21,
+                "fallback": 0
+              },
+              "method": "rf",
+              "reason": "FORECAST_INVALID: Forecast offsets must be strict integers",
+              "source": "rf_v1",
+              "status": "INVALID",
+              "fallback": false,
+              "issued_at": "2026-12-09T16:43:03.371908Z",
+              "row_count": 48,
+              "forecast_ms": 21.606776999988142,
+              "snapshot_id": "snap:ci-f06-m3-48351198116-1-2:t50:L30:v6",
+              "snapshot_http_sha256": "01bea29da8bad6637e438c6a016c824e6ecfea7ea11369712d4a3c7cec1fb705"
+            },
+            "postgresql_forecasts": 0,
+            "postgresql_decisions": 0,
+            "runner_status": "SKIPPED_FORECAST",
+            "routing_version": 6,
+            "resumed_at_cutoff": 51
+          },
+          {
+            "cutoff": 55,
+            "variant": "missing_row",
+            "snapshot_id": "snap:ci-f06-m3-48351198116-1-2:t55:L30:v6",
+            "audit": {
+              "counts": {
+                "native": 23,
+                "skipped": 3,
+                "eligible": 26,
+                "fallback": 0
+              },
+              "method": "rf",
+              "reason": "FORECAST_INVALID: Forecast must contain exactly 48 x H rows",
+              "source": "rf_v1",
+              "status": "INVALID",
+              "fallback": false,
+              "issued_at": "2026-12-09T16:43:08.386540Z",
+              "row_count": 48,
+              "forecast_ms": 22.91701000001467,
+              "snapshot_id": "snap:ci-f06-m3-48351198116-1-2:t55:L30:v6",
+              "snapshot_http_sha256": "7684bc4ddf11612bc074b2b1e3a6264b527cceeca0cdf864530d900a0d18bc12"
+            },
+            "postgresql_forecasts": 0,
+            "postgresql_decisions": 0,
+            "runner_status": "SKIPPED_FORECAST",
+            "routing_version": 6,
+            "resumed_at_cutoff": 56
+          }
+        ]
+      },
+      "f07": {
+        "checkout": "a3130273c0bfd117057f82f107fe8a13432abdf2",
+        "config_hash": "a12a0bf9bb83c962ea8396a757aa0e69896eca48c06a822f06bae1c8973597ab",
+        "run_id": "ci-f06-m3-48351198116-1-2",
+        "command": [
+          "/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-runner/bin/python",
+          "-m",
+          "integration.orchestration.launcher",
+          "experiments/runs/ci-f06-m3-48351198116-1-2/manifest.plan.json",
+          "--execute",
+          "--approval-file",
+          "experiments/runs/ci-f06-m3-48351198116-1-2/qa_approval.json"
+        ],
+        "cases": [
+          {
+            "case": "model_sha256",
+            "exit_code": 1,
+            "diagnostic": "Deployment model_sha256 differs from baseline",
+            "native_started": false
+          },
+          {
+            "case": "ml_config_sha256",
+            "exit_code": 1,
+            "diagnostic": "Deployment ml_config_sha256 differs from baseline",
+            "native_started": false
+          },
+          {
+            "case": "lookback_L",
+            "exit_code": 1,
+            "diagnostic": "Deployment lookback_L differs from baseline",
+            "native_started": false
+          },
+          {
+            "case": "model_version",
+            "exit_code": 1,
+            "diagnostic": "Deployment model_version differs from baseline",
+            "native_started": false
+          }
+        ]
+      }
+    }
+  ]
+}

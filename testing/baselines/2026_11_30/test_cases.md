@@ -46,12 +46,12 @@
 | Fault | Owner / case | Expected behavior |
 |---|---|---|
 | F01 | Data/SDN TC-I02 | missing history → INCOMPLETE/null; block forecast. **2/2 pilot native đạt trên `78c8505`** với một quan sát đến sau hạn đọc. Runner ghi `SKIPPED_INCOMPLETE_HISTORY`, PostgreSQL có 0 Snapshot/Forecast/Decision ở tick đích. [Hồ sơ F01](../../../docs/reports/release-closure-2026-12-09.md#f01-và-f03-trên-lab-native) |
-| F02 | Data TC-D01 | invalid negative/type/unit inconsistency → reject/invalid; no silent scale correction |
+| F02 | Data TC-D01 | invalid negative/type/unit inconsistency → reject/invalid. **Đủ bằng chứng ở lớp API/PostgreSQL.** Ba payload sai trả 422, ghi 0 dòng. |
 | F03 | Network/Data/SDN TC-I05 | stale sample/release → STALE; block optimization, audit. **2/2 pilot native đạt trên `78c8505`** khi mô phỏng ngưỡng stale ở một tick. PostgreSQL lưu `STALE / DATA_STALE`, Runner ghi `SKIPPED_INVALID_SNAPSHOT`, 0 Forecast/Decision ở tick đích. [Hồ sơ F03](../../../docs/reports/release-closure-2026-12-09.md#f01-và-f03-trên-lab-native) |
-| F04 | ML/Runner TC-M03/R02 | insufficient L, no padding → skip audit |
+| F04 | ML/Runner TC-M03/R02 | insufficient L, no padding → skip audit. Kế thừa regression warm-up và 2/2 pilot F01 đã duyệt cho nhánh thiếu history trong kỳ đo. |
 | F05 | ML TC-M03 | inference timeout/error → skip with reason, keep method |
-| F06 | ML TC-M02 | invalid numeric/shape → reject, finite >capacity not automatically invalid |
-| F07 | ML TC-M01 | wrong model hash/feature order → reject startup or skip fail-closed |
+| F06 | ML TC-M02 | invalid numeric/shape → reject, finite >capacity not automatically invalid. **2/2 pilot native đạt cả 5 biến thể** với `FORECAST_INVALID`, 0 Forecast/Decision ở tick đích và routing version giữ nguyên khi tiếp tục. [Bằng chứng](evidence/tc_f06_f07_live_20261210.json) |
+| F07 | ML TC-M01 | wrong model hash/feature order → reject startup or skip fail-closed. **Bốn cấu hình sai bị launcher từ chối trước traffic ở cả hai lượt.** Hai lượt đối chứng với cấu hình đúng hoàn tất native. Thứ tự feature sai có bằng chứng regression loader. [Bằng chứng](evidence/tc_f06_f07_live_20261210.json) |
 | F08 | G0 TC-O02 | solver timeout → only feasible validated incumbent if within deadline, else keep/skip. **PASS_LIVE** cho timeout mô phỏng không có nghiệm khả thi, 2/2 pilot trên `8075387`. [Hồ sơ F08](evidence/tc_f05_f08_live_20261208.md#f08--pass_live-cho-ca-timeout-mô-phỏng) |
 | F09 | SDN TC-S02 | verification timeout → reconcile actual, UNKNOWN if not verified; no false APPLIED |
 | F10 | SDN TC-S02 | failed write → FAILED/PARTIAL/rollback status reflects verified actual |

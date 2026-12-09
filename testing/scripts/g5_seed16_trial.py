@@ -1,5 +1,6 @@
-"""Run the Runner/QA-approved S1_seed16 trial block in one disposable CI lab."""
+"""Run an approved G5 trial or one H5-C comparison schedule in a disposable CI lab."""
 
+import argparse
 import csv
 import errno
 from hashlib import sha256
@@ -14,7 +15,7 @@ from urllib.parse import urlsplit
 
 from integration.orchestration.launcher import approved, required_env, verify_database
 from integration.orchestration.readback import read_cursor
-from integration.orchestration.run_manifest import create_plan, file_hash, read_json, require, validate_plan, write_new
+from integration.orchestration.run_manifest import create_plan, file_hash, read_json, read_yaml, require, validate_plan, write_new
 from testing.scripts.run_benchmarks import build_matrix
 from testing.scripts.validate_results import recompute
 
@@ -26,6 +27,10 @@ SEED16_SHA = "718cc9e67fb469d52ba1ed02abda17e07020ce4b139432ce1210bba7037adc4d"
 CALIBRATION = "s0-48121157660"
 DEADLINE = .5
 ORDER_SEED = 0
+REVIEW_PROTOCOL = Path("testing/baselines/2026_11_30/g5_seed16_20_protocol.json")
+REVIEW_SHA = "aca72f46de45d6767ff679c69bf92fa7323659c5bc3711b8377fd6c577f1468d"
+H1_OPTIMIZER = Path("configs/optimization/optimization.yaml")
+H5_OPTIMIZER = Path("testing/baselines/2026_11_30/experimental/optimization_h5.yaml")
 KEEP = ("PYTHONPATH", "DATA_API_KEY", "SDN_RUNNER_KEY", "SDN_READER_KEY", "SDN_ML_KEY",
         "SDN_OPTIMIZATION_KEY", "SDN_SDN_KEY", "SDN_NORTHBOUND_TOKEN", "SDN_DATABASE_URL",
         "SDN_QA_READBACK_DATABASE_URL")
@@ -33,17 +38,41 @@ ROOT = Path.cwd()
 OUT = ROOT / "g5-evidence"
 
 
-def collect_schedule():
+def collect_schedule(schedule_id, content_sha):
     require(file_hash(SCHEDULE) == CATALOG_SHA, "Full producer catalog hash differs")
-    subset = OUT / f"{SCHEDULE_ID}.csv"
+    subset = OUT / f"{schedule_id}.csv"
     with SCHEDULE.open(encoding="utf-8-sig", newline="") as source, subset.open(
         "x", encoding="utf-8", newline=""
     ) as target:
         rows = csv.DictReader(source)
         writer = csv.DictWriter(target, rows.fieldnames, lineterminator="\n")
         writer.writeheader()
-        writer.writerows(row for row in rows if row["schedule_id"] == SCHEDULE_ID)
-    require(file_hash(subset) == SEED16_SHA, "Selected S1_seed16 bytes differ")
+        writer.writerows(row for row in rows if row["schedule_id"] == schedule_id)
+    require(file_hash(subset) == content_sha, f"Selected {schedule_id} bytes differ")
+
+
+def comparison_row(block):
+    require(file_hash(REVIEW_PROTOCOL) == REVIEW_SHA, "G5 review matrix bytes differ")
+    protocol = read_json(REVIEW_PROTOCOL)
+    review_blocks = protocol["review_blocks"]
+    schedule_ids = {item["schedule_id"] for item in review_blocks}
+    schedules = {item["schedule_id"]: item for item in protocol["schedules"]}
+    require(1 <= block <= len(review_blocks) == len(schedule_ids) == len(schedules) == 30
+            and schedule_ids == schedules.keys() and not protocol["faults"]
+            and protocol["calibration_version"] == CALIBRATION
+            and protocol["timing"]["packet_deadline_s"] == DEADLINE, "H5-C matrix binding mismatch")
+    review = review_blocks[block - 1]
+    require(review["block"] == block, "H5-C block numbering differs from the G5 matrix")
+    return {**schedules[review["schedule_id"]], "method_id": "M3"}
+
+
+def verify_h5_calibration():
+    h1, h5 = read_yaml(H1_OPTIMIZER), read_yaml(H5_OPTIMIZER)
+    require(h5.pop("H") == 5, "H5 optimizer must use horizon five")
+    h1.pop("ml_deployment_config")
+    h5.pop("ml_deployment_config")
+    require(h5 == h1 and h5["calibration_version"] == CALIBRATION and len(h5["k_e"]) == 16,
+            "H5 must use the same optimizer settings and S0 factors as G5")
 
 
 def redact(message, env):
@@ -101,24 +130,33 @@ def collect_method(run_dir, destination, env):
         (destination / path.name).write_text(redact(path.read_text(errors="replace"), env), encoding="utf-8")
 
 
-def benchmark_method(method, topology, env):
-    run_id = f"ci-g5-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}-{method.lower()}"
+def benchmark_method(row, topology, env, h5_block):
+    method = row["method_id"]
+    profile = "H1" if h5_block is None else "H5"
+    suite = "g5" if h5_block is None else f"h5-c-b{h5_block:02d}"
+    run_id = f"ci-{suite}-{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}-{method.lower()}"
     destination = OUT / method
     destination.mkdir(exist_ok=False)
     plan = create_plan(
-        ROOT, profile="H1", method_id=method, run_id=run_id, schedule_file=SCHEDULE,
-        schedule_id=SCHEDULE_ID, seed=16, execution_mode="integration",
+        ROOT, profile=profile, method_id=method, run_id=run_id, schedule_file=SCHEDULE,
+        schedule_id=row["schedule_id"], seed=row["seed"], execution_mode="integration",
         data_mode="oracle" if method == "M4" else "benchmark",
         data_base_url=env["DATA_URL"], sdn_base_url=env["SDN_URL"],
         release_url=env["DATA_URL"] + "/v1/network/demand", telemetry_url=env["DATA_URL"] + "/v1/sdn/links",
     )
     require(plan["git_commit"] == env["GITHUB_SHA"] and plan["schedule_sha256"] == CATALOG_SHA
             and plan["calibration_version"] == CALIBRATION and plan["split"] == "test", "G5 plan binding mismatch")
+    if profile == "H5":
+        require(plan["horizon_bins"] == 5 and plan["expected_forecast_rows"] == 240
+                and plan["phases"] == {"warmup_seconds": 60, "measurement_seconds": 360, "drain_seconds": 10},
+                "H5-C horizon or run duration differs from protocol")
     validate_plan(ROOT, plan)
     verify_database(plan)
     approval = {k: plan[k] for k in ("git_commit", "run_id", "config_hash", "profile", "method_id", "schedule_id")}
-    approval.update(gate="G5_TRIAL_AUTHORIZED",
-                    approval_ref="Runner/QA approval on 2026-12-09 for one S1_seed16 trial block; M0–M4, one each.")
+    approval_ref = ("Runner/QA approval on 2026-12-09 for one S1_seed16 trial block; M0–M4, one each."
+                    if h5_block is None else
+                    f"User approved H5-C option 3 for the 30 G5 schedules after PR #64; matrix {REVIEW_SHA}.")
+    approval.update(gate="G5_TRIAL_AUTHORIZED", approval_ref=approval_ref)
     approved(plan, approval)
     run_dir = ROOT / "experiments/runs" / run_id
     write_new(run_dir / "qa_approval.json", approval)
@@ -134,10 +172,19 @@ def benchmark_method(method, topology, env):
         exit_code = child.wait()
     subprocess.run(["sudo", "chown", "-R", f"{os.getuid()}:{os.getgid()}", str(run_dir)], check=True)
     collect_method(run_dir, destination, env)
+    h5_evidence = {}
     with read_cursor() as cur:
         cur.execute("""SELECT detail FROM public.events WHERE run_id=%s AND event_type='CONTROL_TICK'
                        ORDER BY (detail->>'cutoff')::int""", (run_id,))
         ticks = [row["detail"] for row in cur]
+        if profile == "H5":
+            cur.execute("""SELECT count(*) AS batches, count(*) FILTER (
+                               WHERE ready.expected_rows = 240 AND ready.actual_rows = 240
+                           ) AS ready_240
+                           FROM public.forecast_batches AS batch
+                           LEFT JOIN public.ready_forecast_batches AS ready USING (run_id, forecast_batch_id)
+                           WHERE batch.run_id = %s""", (run_id,))
+            h5_evidence = dict(cur.fetchone())
     write_new(destination / "control_ticks.json", ticks)
     require(exit_code == 0, f"{method} launcher exit {exit_code}; evidence retained")
     evidence = read_json(destination / "launcher_evidence.json")
@@ -158,6 +205,9 @@ def benchmark_method(method, topology, env):
                     "M4 did not use the isolated oracle")
         else:
             require(control["ready_forecasts"] > 0, f"{method} produced no READY forecast")
+    if profile == "H5":
+        require(h5_evidence["batches"] == h5_evidence["ready_240"] == control["ready_forecasts"],
+                "Every H5 forecast batch must have 240 READY PostgreSQL rows")
 
     result = recompute(destination, topology, packet_deadline_s=DEADLINE)
     write_new(destination / "validation.json", result)
@@ -166,29 +216,39 @@ def benchmark_method(method, topology, env):
     return {**result, "control": {k: control[k] for k in ("status", "ready_forecasts", "decision_batches")},
             "applied_flows": sum(batch["applied"] for batch in control["apply_results"].values()),
             "schedule_catalog_sha256": plan["schedule_sha256"], "calibration_version": plan["calibration_version"],
-            "optimizer_config_hash": plan["optimizer_config_hash"]}
+            "optimizer_config_hash": plan["optimizer_config_hash"], **h5_evidence}
 
 
-def main():
+def main(h5_block=None):
     OUT.mkdir(exist_ok=True)
-    collect_schedule()
     env = os.environ.copy()
     env["PYTHONPATH"] = str(ROOT)
     required_env(env)
     topology_file = ROOT / "configs/network/topology_bundle.json"
     topology = read_json(topology_file)
     shutil.copyfile(topology_file, OUT / topology_file.name)
-    shutil.copyfile(ROOT / "configs/optimization/optimization.yaml", OUT / "optimization.yaml")
-    schedule = dict(schedule_id=SCHEDULE_ID, scenario_id="S1", seed=16, split="test", schedule_sha256=SEED16_SHA)
-    matrix = build_matrix([schedule], order_seed=ORDER_SEED)
+    if h5_block is None:
+        schedule = dict(schedule_id=SCHEDULE_ID, scenario_id="S1", seed=16, split="test",
+                        schedule_sha256=SEED16_SHA, schedule_content_sha256=SEED16_SHA)
+        matrix = build_matrix([schedule], order_seed=ORDER_SEED)
+        shutil.copyfile(H1_OPTIMIZER, OUT / "optimization.yaml")
+    else:
+        verify_h5_calibration()
+        schedule = comparison_row(h5_block)
+        matrix = [schedule]
+        shutil.copyfile(H5_OPTIMIZER, OUT / "optimization.yaml")
+    collect_schedule(schedule["schedule_id"], schedule["schedule_content_sha256"])
     write_new(OUT / "protocol.json", {"matrix": matrix, "catalog_sha256": CATALOG_SHA,
               "packet_deadline_s": DEADLINE, "calibration_version": CALIBRATION, "checkout": env["GITHUB_SHA"],
-              "profile": "H1", "mode": "single_host_sequential_trial", "order_seed": ORDER_SEED})
+              **({"profile": "H1", "mode": "single_host_sequential_trial", "order_seed": ORDER_SEED}
+                 if h5_block is None else
+                 {"profile": "H5", "mode": "paired_h5_comparison", "review_block": h5_block,
+                  "approved_review_sha256": REVIEW_SHA})})
     results = []
     for row in matrix:
         method = row["method_id"]
         try:
-            results.append(benchmark_method(method, topology, env))
+            results.append(benchmark_method(row, topology, env, h5_block))
         except Exception as exc:
             error = redact(str(exc), env)
             results.append({"method_id": method, "status": "FAILED", "error": error})
@@ -198,4 +258,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--h5-block", type=int, help="Run only M3/H5 for one approved G5 block")
+    main(parser.parse_args().h5_block)

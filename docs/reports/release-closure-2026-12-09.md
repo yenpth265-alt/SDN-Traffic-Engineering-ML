@@ -1,4 +1,6 @@
-# Việc còn mở để đóng toàn bộ dự án
+# Đối chiếu các mục trước khi đóng dự án
+
+Hồ sơ này lưu bằng chứng và các câu hỏi trước quyết định ngày 10/12/2026. Trạng thái cuối từng mục, bao gồm D-04 và AMD EPYC 9V45, nằm trong [quyết định đóng đề tài](project-closeout-2026-12-10.md#quyết-định-cho-các-mục-còn-mở).
 
 H1 đã đóng phạm vi G6 với 30 lịch và 150 lượt hợp lệ. H5 đã chạy native và chốt so sánh 30 cặp H5–H1. Bảng này đối chiếu phần việc còn lại để bàn giao phiên bản phát hành. [Handoff H1/H5](project-handoff.md)
 
@@ -41,7 +43,7 @@ CI trên `main@4eb2eca` ghi 472 regression, 21 ca hợp đồng PostgreSQL và 3
 
 Đối chiếu bản sao lưu cho thấy toàn bộ mẫu fabric trong cửa sổ đo đều mang trạng thái `OK` ở 150 lượt H1 (864.000 mẫu) và 30 lượt H5-C (172.800 mẫu). Sửa cách xử lý counter reset phục vụ các lượt sau. [Chỉ mục H1](../../testing/baselines/2026_11_30/evidence/g5-h1-archive/manifest.json) · [Chỉ mục H5](../../testing/baselines/2026_11_30/evidence/h5-archive/manifest.json)
 
-## Xác nhận cần từ nhóm
+## Các xác nhận đã đề xuất trước quyết định đóng đề tài
 
 | Ai | Nội dung cần xác nhận |
 |---|---|

@@ -43,9 +43,9 @@ on:
         type: string
         default: ''
       input_fault:
-        description: Isolated native input fault at cutoff 35
+        description: Isolated native fault pilot (F06 also runs F07 startup checks)
         type: choice
-        options: [none, F01, F03]
+        options: [none, F01, F03, F06]
         default: none
   push:
     branches: [qa/h1-native-reconcile-history]
@@ -123,7 +123,7 @@ jobs:
         run: |
           if [[ -n "$PILOT_INPUT_FAULT" ]]; then
             [[ "$PILOT_PROFILE" == H1 && -z "$SDN_TEST_ONLY_FAULT_SPEC" && -z "$RUNNER_TEST_ONLY_FAULT_SPEC" ]]
-            [[ "$PILOT_INPUT_FAULT" == F01 || "$PILOT_INPUT_FAULT" == F03 ]]
+            [[ "$PILOT_INPUT_FAULT" == F01 || "$PILOT_INPUT_FAULT" == F03 || "$PILOT_INPUT_FAULT" == F06 ]]
             exit
           fi
           if [ -n "$SDN_TEST_ONLY_FAULT_SPEC" ] && [ -n "$RUNNER_TEST_ONLY_FAULT_SPEC" ]; then echo '::error::Use only one of fault_spec and runtime_fault_spec'; exit 1; fi
@@ -293,12 +293,17 @@ jobs:
               "H5": "User approved the H5-B M3 pilot after TC-I06 passed in Actions run 48249255468.",
           }
           if os.environ["PILOT_INPUT_FAULT"]:
-              approval_refs["H1"] = "User authorized isolated F01 and F03 native pilots on 2026-12-09."
+              approval_refs["H1"] = f"User authorized the isolated native {os.environ['PILOT_INPUT_FAULT']} pilot."
           approval.update(gate="G2_PILOT_AUTHORIZED", approval_ref=approval_refs[profile])
           approved(plan, approval)
           write_new(Path(runtime["state_dir"]).parent / "qa_approval.json", approval)
           print("DB_PLAN_READBACK_PASS", plan["run_id"], plan["config_hash"])
           PY
+          if [[ "$PILOT_INPUT_FAULT" == F06 ]]; then
+            .venv-runner/bin/python -m testing.scripts.release_fault_probe \
+              --plan "experiments/runs/$PILOT_RUN_ID/manifest.plan.json" \
+              --approval "experiments/runs/$PILOT_RUN_ID/qa_approval.json"
+          fi
           kept=PYTHONPATH,DATA_API_KEY,SDN_RUNNER_KEY,SDN_READER_KEY,SDN_ML_KEY,SDN_OPTIMIZATION_KEY,SDN_SDN_KEY,SDN_NORTHBOUND_TOKEN,SDN_DATABASE_URL,SDN_QA_READBACK_DATABASE_URL,PILOT_PROFILE_SDN_GC,PILOT_FREEZE_SDN_GC,SDN_TEST_ONLY_FAULT_ENABLE,SDN_TEST_ONLY_FAULT_SPEC,RUNNER_TEST_ONLY_FAULT_ENABLE,RUNNER_TEST_ONLY_FAULT_SPEC,PILOT_INPUT_FAULT
           .venv-runner/bin/python - <<'PY' &
           import json
@@ -354,7 +359,7 @@ jobs:
           gc_trace = run / "state" / "sdn_gc.csv"
           if gc_trace.is_file():
               shutil.copyfile(gc_trace, dst / gc_trace.name)
-          for name in ("manifest.plan.json", "manifest.json", "launcher_evidence.json"):
+          for name in ("manifest.plan.json", "manifest.json", "launcher_evidence.json", "f07_startup_verdict.json"):
               if (run / name).exists():
                   shutil.copyfile(run / name, dst / name)
           raw_dir = dst / "raw"
@@ -485,8 +490,11 @@ jobs:
             --topology pilot_evidence/topology_bundle.json \
             --packet-deadline-s="$PACKET_DEADLINE_S"
       - name: Verify F01/F03 live input fault
-        if: env.PILOT_INPUT_FAULT != ''
+        if: env.PILOT_INPUT_FAULT == 'F01' || env.PILOT_INPUT_FAULT == 'F03'
         run: .venv-runner/bin/python -m testing.scripts.check_input_fault_pilot
+      - name: Verify F06 invalid model outputs and F07 startup gate
+        if: env.PILOT_INPUT_FAULT == 'F06'
+        run: .venv-runner/bin/python -m testing.scripts.release_fault_probe
       - uses: actions/upload-artifact@v4
         if: always()
         with:

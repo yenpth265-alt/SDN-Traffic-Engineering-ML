@@ -170,7 +170,8 @@ class Predictor:
                     source = cfg["source"]
                 except Exception as exc:
                     if context["fallback_policy"] != "persistence":
-                        raise ContractError(f"FORECAST_ERROR: {exc}") from exc
+                        reason = "FORECAST_INVALID" if isinstance(exc, ContractError) else "FORECAST_ERROR"
+                        raise ContractError(f"{reason}: {exc}") from exc
                     # Rebuild the ENTIRE batch, never mix sources per group.
                     final = calibrate(persistence.predict(history, H), context["fallback_epsilon"])
                     source = "fallback_persistence"

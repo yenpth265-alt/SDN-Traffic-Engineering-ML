@@ -274,3 +274,11 @@ def test_d06_reason_codes_are_fixed_and_bounded():
     from optimization.planner import DECISION_REASON_CODES
     assert "NO_IMPROVEMENT" in DECISION_REASON_CODES and "BELOW_IMPROVEMENT" not in DECISION_REASON_CODES
     assert all(code.isupper() and len(code) <= 256 for code in DECISION_REASON_CODES)
+
+
+def test_tc_o04_hysteresis_uses_absolute_improvement():
+    from optimization.routing_policies.solution_validator import check_hysteresis
+
+    assert check_hysteresis(0.625, 0.5625, 1, 0.0625)
+    assert not check_hysteresis(0.625, 0.57, 1, 0.0625)
+    assert not check_hysteresis(0.625, 0.5625, 0, 0.0625)

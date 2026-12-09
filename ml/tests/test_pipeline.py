@@ -221,7 +221,7 @@ def test_final_normalization_once_no_capacity_clip_tc_m02_m04(online, value, exp
     np.testing.assert_allclose([r["predicted_mbps"] for r in rows], expected)
 
 
-@pytest.mark.parametrize("failure", ["nan", "exception", "shape"])
+@pytest.mark.parametrize("failure", ["nan", "inf", "exception", "shape"])
 def test_whole_batch_fallback_not_mixed(online, failure):
     p, snap, ctx, now = online
     class BrokenModel:
@@ -230,9 +230,10 @@ def test_whole_batch_fallback_not_mixed(online, failure):
                 raise RuntimeError("worker failed")
             if failure == "shape":
                 return np.zeros((47, 5))
-            return np.full((48, 5), np.nan)
+            return np.full((48, 5), np.inf if failure == "inf" else np.nan)
     p.model = BrokenModel()
-    with pytest.raises(ContractError):
+    reason = "FORECAST_ERROR" if failure == "exception" else "FORECAST_INVALID"
+    with pytest.raises(ContractError, match=reason):
         p.predict_batch(snap, ctx, clock=lambda: now)
     ctx["fallback_policy"] = "persistence"
     rows = p.predict_batch(snap, ctx, clock=lambda: now)

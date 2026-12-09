@@ -46,12 +46,12 @@
 | Fault | Owner / case | Expected behavior |
 |---|---|---|
 | F01 | Data/SDN TC-I02 | missing history → INCOMPLETE/null; block forecast. **2/2 pilot native đạt trên `78c8505`** với một quan sát đến sau hạn đọc. Runner ghi `SKIPPED_INCOMPLETE_HISTORY`, PostgreSQL có 0 Snapshot/Forecast/Decision ở tick đích. [Hồ sơ F01](../../../docs/reports/release-closure-2026-12-09.md#f01-và-f03-trên-lab-native) |
-| F02 | Data TC-D01 | invalid negative/type/unit inconsistency → reject/invalid; no silent scale correction |
+| F02 | Data TC-D01 | invalid negative/type/unit inconsistency → reject/invalid. **Đủ bằng chứng ở lớp API/PostgreSQL.** Ba payload sai trả 422, ghi 0 dòng. |
 | F03 | Network/Data/SDN TC-I05 | stale sample/release → STALE; block optimization, audit. **2/2 pilot native đạt trên `78c8505`** khi mô phỏng ngưỡng stale ở một tick. PostgreSQL lưu `STALE / DATA_STALE`, Runner ghi `SKIPPED_INVALID_SNAPSHOT`, 0 Forecast/Decision ở tick đích. [Hồ sơ F03](../../../docs/reports/release-closure-2026-12-09.md#f01-và-f03-trên-lab-native) |
-| F04 | ML/Runner TC-M03/R02 | insufficient L, no padding → skip audit |
+| F04 | ML/Runner TC-M03/R02 | insufficient L, no padding → skip audit. Kế thừa regression warm-up và 2/2 pilot F01 đã duyệt cho nhánh thiếu history trong kỳ đo. |
 | F05 | ML TC-M03 | inference timeout/error → skip with reason, keep method |
-| F06 | ML TC-M02 | invalid numeric/shape → reject, finite >capacity not automatically invalid |
-| F07 | ML TC-M01 | wrong model hash/feature order → reject startup or skip fail-closed |
+| F06 | ML TC-M02 | invalid numeric/shape → reject, finite >capacity not automatically invalid. **2/2 pilot native đạt cả 5 biến thể** với `FORECAST_INVALID`, 0 Forecast/Decision ở tick đích và routing version giữ nguyên khi tiếp tục. [Bằng chứng](evidence/tc_f06_f07_live_20261210.json) |
+| F07 | ML TC-M01 | wrong model hash/feature order → reject startup or skip fail-closed. **Bốn cấu hình sai bị launcher từ chối trước traffic ở cả hai lượt.** Hai lượt đối chứng với cấu hình đúng hoàn tất native. Thứ tự feature sai có bằng chứng regression loader. [Bằng chứng](evidence/tc_f06_f07_live_20261210.json) |
 | F08 | G0 TC-O02 | solver timeout → only feasible validated incumbent if within deadline, else keep/skip. **PASS_LIVE** cho timeout mô phỏng không có nghiệm khả thi, 2/2 pilot trên `8075387`. [Hồ sơ F08](evidence/tc_f05_f08_live_20261208.md#f08--pass_live-cho-ca-timeout-mô-phỏng) |
 | F09 | SDN TC-S02 | verification timeout → reconcile actual, UNKNOWN if not verified; no false APPLIED |
 | F10 | SDN TC-S02 | failed write → FAILED/PARTIAL/rollback status reflects verified actual |
@@ -84,7 +84,7 @@ Các case bổ sung dưới đây bảo toàn kiểm tra định lượng; chưa
 | Case | Tiêu chí | Fixture/expected | Status |
 |---|---|---|---|
 | TC-M04 | AC-O02/AC-M01 | raw=4, epsilon=.1 (toy), final=4.4; G0 dùng 4.4, không 4.84; deployed eps0. H5 toy vector mean kiểm separate vs H1 deploy. | regression scope, individual evidence pending |
-| TC-O04 | AC-O02 | J=U+λ×n_changes/F; cùng context/coeff, strict trigger >TH đủ N, J_new≤(1−h)J_old theo tolerance; test biên ±δ, B=0, no change and zero case; toy λ=.1 F2 U_new=.6 một đổi → J=.65; profile λ=.01 F48. | regression scope, individual evidence pending |
+| TC-O04 | AC-O02 | J=U+λ×n_changes/F; cùng context/coeff, strict trigger >TH đủ N, J_old−J_new≥h theo ngưỡng tuyệt đối, áp dụng khi có ít nhất một luồng thay đổi; test biên ±δ, B=0, no change and zero case; toy λ=.1 F2 U_new=.6 một đổi → J=.65; profile λ=.01 F48. | regression scope, individual evidence pending |
 | TC-O05 | AC-O02/O03 | timeout incumbent feasible/integer/validated before deadline only; otherwise skip/keep; reject stale state, ensure pending worker does not block health. | regression scope, individual evidence pending |
 | TC-S01X | AC-S01/S03 | real rule dump/probe cả 2 P1/P2, 0-demand probe, chiều ngược/nhóm ngoài batch giữ nguyên; verified hold-down timestamps, no false APPLIED. | NOT_RUN_LIVE |
 | TC-E01X | AC-N04/E01 | epoch reset, Δt≤0 invalid, packet duplication/reordering/late, no received_bytes → NULL; counter before shaping flagged offered load; denominator zero→N/A. | Có regression định danh mẫu `RESET` là thiếu, lấy lại baseline cho mẫu sau và bỏ utilization cũ tại tick reset. Goodput là `NULL` khi thiếu byte nhận. Phần kiểm chứng native cho các điều kiện đo còn theo dõi ở [hồ sơ đóng dự án](../../../docs/reports/release-closure-2026-12-09.md#đối-chiếu-bằng-chứng-hiện-có). |

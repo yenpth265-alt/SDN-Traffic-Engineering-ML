@@ -104,8 +104,8 @@ CI current: [46281652583](https://github.com/yenpth265-alt/SDN-Traffic-Engineeri
 
 | ID | Nội dung | Hiện trạng / phương án đề xuất | Owner |
 |---|---|---|---|
-| D-06 | reason NO_IMPROVEMENT vs BELOW_IMPROVEMENT | Code dùng NO_IMPROVEMENT; đề xuất giữ để đồng bộ Data/SDN, chưa approval | G0/Data/SDN |
-| D-07 | Feasible và max_gap | Code hiện chấp nhận Optimal hoặc Feasible có hậu kiểm; cần thống nhất policy/max_gap trước G4 | G0/SDN/QA |
+| D-06 | reason NO_IMPROVEMENT vs BELOW_IMPROVEMENT | Đã chốt `NO_IMPROVEMENT` sau khi G0, Data, SDN và Runner/QA xác nhận. Nếu cả 48 luồng giữ nguyên, ghi DecisionBatch, giữ routing version và bỏ ApplyRequest. | G0/Data/SDN |
+| D-07 | Feasible và max_gap | Chọn chính sách hiện hành `accept_feasible=true`, `max_gap` chưa đặt, solver deadline 200 ms và `apply_guard_ms=200`. Feasible phải qua hậu kiểm, tính lại mục tiêu và còn đủ thời gian Apply. Nếu đặt `max_gap` mà solver thiếu gap đo được thì giữ tuyến với `NO_SOLUTION / FEASIBLE_GAP_UNKNOWN`. | G0/SDN/QA |
 | D-08 | H1/H5 | H1 là cấu hình mặc định. H5 đã chạy native trong phạm vi thực nghiệm H5-A đến H5-C. TC-I06 PASS_CI, hai pilot H5/M3 đạt và benchmark có 30/30 cặp VALID. Phạm vi thực nghiệm và kết luận H5-D đã được duyệt tại PR #65. [Bằng chứng D-08](#cập-nhật-d-08-sau-h5-a-đến-h5-c--09122026) | ML/G0/Runner/Data/QA |
 
 ## 7. Hồ sơ sign-off

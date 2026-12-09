@@ -222,6 +222,11 @@ def execute(args, plan, profile, delivery):
     runner, runner_state = build_runner(run, profile, topology)
     if getattr(runner, "runtime_fault", None):
         evidence["runtime_fault"] = runner.runtime_fault
+    input_fault = os.environ.get("PILOT_INPUT_FAULT", "")
+    if input_fault:
+        require(input_fault in {"F01", "F03"} and plan["profile"] == "H1" and plan["mode"] == "live"
+                and run["run_id"].startswith(f"ci-{input_fault.lower()}-"), "Invalid native input fault pilot")
+        evidence["input_fault"] = {"fault_id": input_fault, "target_cutoff": 35}
     runner_http = JsonHTTP(profile["data_base_url"], {"X-API-Key": os.environ["SDN_RUNNER_KEY"]}, 3)
     network_http = JsonHTTP(profile["data_base_url"], {"X-API-Key": delivery["env"]["DATA_API_KEY"]}, 3)
     sdn_http = JsonHTTP(profile["sdn_base_url"], {"X-SDN-Token": os.environ["SDN_NORTHBOUND_TOKEN"]}, 2)
@@ -277,6 +282,8 @@ def execute(args, plan, profile, delivery):
                 )
                 if os.environ.get("PILOT_PROFILE_SDN_GC") == "enabled":
                     sdn_env["SDN_GC_TRACE_FILE"] = str((state / "sdn_gc.csv").resolve())
+                if input_fault == "F03":
+                    sdn_env["SDN_TEST_ONLY_STALE_CUTOFF"] = str(evidence["input_fault"]["target_cutoff"])
                 fault = faultEnv(os.environ)
                 if fault:
                     sdn_env.update(fault)

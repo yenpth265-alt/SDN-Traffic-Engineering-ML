@@ -42,6 +42,11 @@ on:
         required: false
         type: string
         default: ''
+      input_fault:
+        description: Isolated native input fault at cutoff 35
+        type: choice
+        options: [none, F01, F03]
+        default: none
   push:
     branches: [qa/h1-native-reconcile-history]
     paths: [.github/workflows/runner_h1_native_pilot.yml]
@@ -71,6 +76,7 @@ jobs:
     env:
       CANDIDATE: ${{ inputs.candidate || github.sha }}
       PILOT_PROFILE: ${{ inputs.profile || 'H1' }}
+      PILOT_INPUT_FAULT: ${{ inputs.input_fault != 'none' && inputs.input_fault || '' }}
       PILOT_REPETITION: ${{ matrix.repetition }}
       PILOT_PROFILE_SDN_GC: ${{ inputs.profile_sdn_gc && 'enabled' || '' }}
       PILOT_FREEZE_SDN_GC: ${{ inputs.freeze_sdn_gc && 'enabled' || '' }}
@@ -87,10 +93,10 @@ jobs:
         working-directory: candidate
     steps:
       - name: Check acceptance host (D-02 option A)
-        if: ${{ inputs.profile == 'H5' || inputs.qualified_cpu_models != '' }}
+        if: ${{ env.PILOT_INPUT_FAULT != '' || inputs.profile == 'H5' || inputs.qualified_cpu_models != '' }}
         working-directory: .
         env:
-          QUALIFIED_CPU_MODELS: ${{ inputs.profile == 'H5' && 'AMD EPYC 9V45 96-Core Processor; Intel(R) Xeon(R) 6975P-C' || inputs.qualified_cpu_models }}
+          QUALIFIED_CPU_MODELS: ${{ (env.PILOT_INPUT_FAULT != '' || inputs.profile == 'H5') && 'AMD EPYC 9V45 96-Core Processor; Intel(R) Xeon(R) 6975P-C' || inputs.qualified_cpu_models }}
         run: |
           model="$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')"
           echo "cpu_model=${model}"
@@ -113,8 +119,13 @@ jobs:
         with:
           python-version: '3.11'
       - name: Validate fault lane input
-        if: ${{ (inputs.fault_spec != '' || inputs.runtime_fault_spec != '') }}
+        if: ${{ env.PILOT_INPUT_FAULT != '' || inputs.fault_spec != '' || inputs.runtime_fault_spec != '' }}
         run: |
+          if [[ -n "$PILOT_INPUT_FAULT" ]]; then
+            [[ "$PILOT_PROFILE" == H1 && -z "$SDN_TEST_ONLY_FAULT_SPEC" && -z "$RUNNER_TEST_ONLY_FAULT_SPEC" ]]
+            [[ "$PILOT_INPUT_FAULT" == F01 || "$PILOT_INPUT_FAULT" == F03 ]]
+            exit
+          fi
           if [ -n "$SDN_TEST_ONLY_FAULT_SPEC" ] && [ -n "$RUNNER_TEST_ONLY_FAULT_SPEC" ]; then echo '::error::Use only one of fault_spec and runtime_fault_spec'; exit 1; fi
           if [ -n "$RUNNER_TEST_ONLY_FAULT_SPEC" ]; then PYTHONPATH="$PWD" python -c "from integration.orchestration.runtime_fault import runtimeFault; import os; print('RUNTIME_FAULT_SPEC_OK', runtimeFault(os.environ))"; exit 0; fi
           PYTHONPATH="$PWD" python -c "from integration.orchestration.fault_lane import faultEnv; import os; print('FAULT_LANE_SPEC_OK', faultEnv(os.environ)['SDN_TEST_ONLY_FAULT_SPEC'])"
@@ -187,6 +198,27 @@ jobs:
                   cur.execute("REVOKE ALL ON SCHEMA public FROM PUBLIC")
                   cur.execute("GRANT USAGE ON SCHEMA public TO pilot_reader")
                   cur.execute("GRANT SELECT ON ALL TABLES IN SCHEMA public TO pilot_reader")
+                  if os.environ["PILOT_INPUT_FAULT"] == "F01":
+                      cur.execute("""
+                          CREATE FUNCTION public.pilot_f01_delay_one() RETURNS trigger
+                          LANGUAGE plpgsql AS $body$
+                          BEGIN
+                              IF left(NEW.run_id, 7) = 'ci-f01-'
+                                 AND NEW.bin_index = (SELECT warmup_s + 34 FROM public.runs WHERE run_id = NEW.run_id)
+                                 AND NEW.flow_group_id = (
+                                     SELECT min(flow_group_id) FROM public.flow_groups
+                                     WHERE topology_id = NEW.topology_id
+                                 ) THEN
+                                  NEW.available_at_utc := greatest(
+                                      NEW.available_at_utc, NEW.window_end_utc + interval '400 milliseconds'
+                                  );
+                              END IF;
+                              RETURN NEW;
+                          END;
+                          $body$;
+                          CREATE TRIGGER pilot_f01_delay_one BEFORE INSERT ON public.demand_observations
+                          FOR EACH ROW EXECUTE FUNCTION public.pilot_f01_delay_one();
+                      """)
           print("PostgreSQL migrations 001–004 verified")
 
           # Reuse the actual loaders with this VM's DSN in place of interactive prompts.
@@ -232,7 +264,8 @@ jobs:
         continue-on-error: ${{ (inputs.fault_spec != '' || inputs.runtime_fault_spec != '') }}
         run: |
           export PYTHONPATH="$PWD"
-          export PILOT_RUN_ID="ci-${PILOT_PROFILE,,}-m3-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$PILOT_REPETITION"
+          run_profile="${PILOT_INPUT_FAULT:-$PILOT_PROFILE}"
+          export PILOT_RUN_ID="ci-${run_profile,,}-m3-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$PILOT_REPETITION"
           printf 'PILOT_RUN_ID=%s\n' "$PILOT_RUN_ID" >> "$GITHUB_ENV"
           .venv-runner/bin/python - <<'PY'
           import os
@@ -259,12 +292,14 @@ jobs:
               "H1": "User approved the Runner Snapshot fix and its H1/M3 validation on 2026-12-03.",
               "H5": "User approved the H5-B M3 pilot after TC-I06 passed in Actions run 48249255468.",
           }
+          if os.environ["PILOT_INPUT_FAULT"]:
+              approval_refs["H1"] = "User authorized isolated F01 and F03 native pilots on 2026-12-09."
           approval.update(gate="G2_PILOT_AUTHORIZED", approval_ref=approval_refs[profile])
           approved(plan, approval)
           write_new(Path(runtime["state_dir"]).parent / "qa_approval.json", approval)
           print("DB_PLAN_READBACK_PASS", plan["run_id"], plan["config_hash"])
           PY
-          kept=PYTHONPATH,DATA_API_KEY,SDN_RUNNER_KEY,SDN_READER_KEY,SDN_ML_KEY,SDN_OPTIMIZATION_KEY,SDN_SDN_KEY,SDN_NORTHBOUND_TOKEN,SDN_DATABASE_URL,SDN_QA_READBACK_DATABASE_URL,PILOT_PROFILE_SDN_GC,PILOT_FREEZE_SDN_GC,SDN_TEST_ONLY_FAULT_ENABLE,SDN_TEST_ONLY_FAULT_SPEC,RUNNER_TEST_ONLY_FAULT_ENABLE,RUNNER_TEST_ONLY_FAULT_SPEC
+          kept=PYTHONPATH,DATA_API_KEY,SDN_RUNNER_KEY,SDN_READER_KEY,SDN_ML_KEY,SDN_OPTIMIZATION_KEY,SDN_SDN_KEY,SDN_NORTHBOUND_TOKEN,SDN_DATABASE_URL,SDN_QA_READBACK_DATABASE_URL,PILOT_PROFILE_SDN_GC,PILOT_FREEZE_SDN_GC,SDN_TEST_ONLY_FAULT_ENABLE,SDN_TEST_ONLY_FAULT_SPEC,RUNNER_TEST_ONLY_FAULT_ENABLE,RUNNER_TEST_ONLY_FAULT_SPEC,PILOT_INPUT_FAULT
           .venv-runner/bin/python - <<'PY' &
           import json
           import os
@@ -442,17 +477,20 @@ jobs:
               (dst / log.name).write_text(tail + "\n")
           PY
       - name: Validate TC-I01 metrics from raw evidence
-        if: (inputs.profile == 'H5' || inputs.packet_deadline_s != '') && inputs.fault_spec == '' && inputs.runtime_fault_spec == ''
+        if: (inputs.profile == 'H5' || inputs.packet_deadline_s != '') && inputs.fault_spec == '' && inputs.runtime_fault_spec == '' && env.PILOT_INPUT_FAULT == ''
         env:
           PACKET_DEADLINE_S: ${{ inputs.profile == 'H5' && '0.5' || inputs.packet_deadline_s }}
         run: |
           .venv-runner/bin/python -m testing.scripts.validate_results pilot_evidence \
             --topology pilot_evidence/topology_bundle.json \
             --packet-deadline-s="$PACKET_DEADLINE_S"
+      - name: Verify F01/F03 live input fault
+        if: env.PILOT_INPUT_FAULT != ''
+        run: .venv-runner/bin/python -m testing.scripts.check_input_fault_pilot
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: runner-${{ inputs.profile == 'H5' && 'h5' || 'h1' }}-native-pilot-${{ matrix.repetition }}${{ (inputs.fault_spec != '' || inputs.runtime_fault_spec != '') && '-fault' || '' }}
+          name: runner-${{ inputs.profile == 'H5' && 'h5' || 'h1' }}-native-pilot-${{ matrix.repetition }}${{ env.PILOT_INPUT_FAULT != '' && format('-{0}', env.PILOT_INPUT_FAULT) || (inputs.fault_spec != '' || inputs.runtime_fault_spec != '') && '-fault' || '' }}
           path: candidate/pilot_evidence/
           if-no-files-found: ignore
           retention-days: 14
@@ -460,7 +498,7 @@ jobs:
         if: ${{ !cancelled() && (inputs.fault_spec != '' || inputs.runtime_fault_spec != '') }}
         run: .venv-runner/bin/python -m testing.scripts.check_fault_lane pilot_evidence
       - name: Require verified live control
-        if: ${{ inputs.fault_spec == '' && inputs.runtime_fault_spec == '' }}
+        if: ${{ inputs.fault_spec == '' && inputs.runtime_fault_spec == '' && env.PILOT_INPUT_FAULT == '' }}
         run: |
           .venv-runner/bin/python - <<'PY'
           import json

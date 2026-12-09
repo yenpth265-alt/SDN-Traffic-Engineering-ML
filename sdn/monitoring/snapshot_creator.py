@@ -348,6 +348,7 @@ class SnapshotCreatorConfig:
         warmup_s=60,
         delta_s=1,
     )
+    test_only_stale_cutoff: Optional[int] = None
 
     def __post_init__(self) -> None:
         for field_name, min_val in (
@@ -900,9 +901,11 @@ class SnapshotCreator:
                     )
 
         # Evaluate overall SnapshotQualityStatus and reason (AC-S10)
-        is_stale = (
-            as_of_dt - cutoff_dt
-        ).total_seconds() > self._config.stale_threshold_s
+        # The native fault pilot uses the ordinary quality and publish path.
+        stale_threshold_s = (
+            0.0 if cutoff_offset_s == self._config.test_only_stale_cutoff else self._config.stale_threshold_s
+        )
+        is_stale = (as_of_dt - cutoff_dt).total_seconds() > stale_threshold_s
         ordered_missing_groups = tuple(
             fid for fid in canonical_flow_ids if fid in missing_flow_set
         )

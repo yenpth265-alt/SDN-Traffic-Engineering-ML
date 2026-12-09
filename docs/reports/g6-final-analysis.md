@@ -1,6 +1,6 @@
 # Báo cáo cuối G6 về hiệu quả định tuyến H1
 
-**Chờ Runner/QA duyệt G6** · 09/12/2026
+**Runner/QA chốt G6 đạt trong phạm vi 30 lịch H1 đã chạy** · 09/12/2026
 
 M3 đạt goodput gần hai baseline dự báo trên 30 lịch test. So với M1, goodput trung bình chênh **-0,005 Mbps**, mất gói chênh **+0,008 điểm %** và số lượt đổi tuyến thấp hơn **3,633 lượt/run**. So với M2, các mức chênh tương ứng là **+0,041 Mbps**, **-0,089 điểm %** và **-0,333 lượt/run**.
 

@@ -241,3 +241,10 @@ Các chênh lệch trên là thống kê mô tả. Tập test có 5 seed đượ
 
 - Runner/QA Thanh Nguyen Duc (`ndtchumoa`) chốt **đóng dự án trong phạm vi 30 lịch H1 đã chạy** sau khi xác minh hồ sơ G6 và bản bàn giao trên `main@6b9562943a819a3309475e4cd36a34739acb2fe7`. Phạm vi gồm 30 khối M0–M4 hợp lệ, 150 lượt đo trên S1, S2a, S2b, S3, S4 và S5 với seed test 16–20. [PR #60](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/pull/60)
 - Quyết định kế thừa kết quả G5 và G6 cho tập lịch đã chạy. Mọi phạm vi nghiệm thu mở rộng thuộc quyền phê duyệt của Runner/QA. [Bản bàn giao cuối dự án](../../../docs/reports/project-handoff.md)
+
+### Danh mục bản sao lưu G5
+
+Bản sao lưu gồm 30 tệp ZIP log và dữ liệu thô cùng 30 tệp ZIP tóm tắt, tổng dung lượng 3.541.409.993 byte. SHA-256 của cả 60 tệp khớp với giá trị GitHub Actions công bố khi sao lưu ngày 09/12/2026.
+
+- [Manifest bản sao lưu](evidence/g5-h1-archive/manifest.json) ghi tên tệp, dung lượng, SHA-256, run, attempt và URL nguồn cho từng artifact.
+- [SHA256SUMS.txt](evidence/g5-h1-archive/SHA256SUMS.txt) dùng để đối chiếu 60 tệp ZIP trong thư mục sao lưu.

@@ -236,3 +236,8 @@ Các chênh lệch trên là thống kê mô tả. Tập test có 5 seed đượ
 - Runner/QA Thanh Nguyen Duc (`ndtchumoa`) chốt **G6 đạt trong phạm vi 30 lịch H1 đã chạy** sau khi merge [PR #59](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/pull/59) vào `main@9c59af84747785b4830d9e137c647bd23348e6d1`. Phạm vi gồm S1, S2a, S2b, S3, S4 và S5, seed test 16–20, với 150 lượt M0–M4 hợp lệ và 30 cặp cùng lịch cho mỗi phép so sánh M3 với M1/M2.
 - Phân tích độ nhạy dùng năm nhóm seed tạm thời. Suy luận ngoài tập đã chạy cần xác minh mã họ lịch gốc và tính độc lập của các họ.
 - Hồ sơ bàn giao gồm [báo cáo G6](../../../docs/reports/g6-final-analysis.md), danh mục log và dữ liệu thô của G5 ở trên, cùng [bản bàn giao cuối dự án](../../../docs/reports/project-handoff.md).
+
+### Quyết định đóng dự án H1 — 09/12/2026
+
+- Runner/QA Thanh Nguyen Duc (`ndtchumoa`) chốt **đóng dự án trong phạm vi 30 lịch H1 đã chạy** sau khi xác minh hồ sơ G6 và bản bàn giao trên `main@6b9562943a819a3309475e4cd36a34739acb2fe7`. Phạm vi gồm 30 khối M0–M4 hợp lệ, 150 lượt đo trên S1, S2a, S2b, S3, S4 và S5 với seed test 16–20. [PR #60](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/pull/60)
+- Quyết định kế thừa kết quả G5 và G6 cho tập lịch đã chạy. Mọi phạm vi nghiệm thu mở rộng thuộc quyền phê duyệt của Runner/QA. [Bản bàn giao cuối dự án](../../../docs/reports/project-handoff.md)

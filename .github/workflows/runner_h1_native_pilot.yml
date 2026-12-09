@@ -1,4 +1,4 @@
-name: Runner H1/M3 native pilot
+name: Runner M3 native pilot
 
 on:
   workflow_dispatch:
@@ -7,6 +7,12 @@ on:
         description: QA-approved full commit SHA
         required: true
         type: string
+      profile:
+        description: Forecast horizon profile
+        required: true
+        type: choice
+        options: [H1, H5]
+        default: H1
       profile_sdn_gc:
         description: Record GC and Snapshot build intervals in the SDN process
         required: false
@@ -64,6 +70,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       CANDIDATE: ${{ inputs.candidate || github.sha }}
+      PILOT_PROFILE: ${{ inputs.profile || 'H1' }}
       PILOT_REPETITION: ${{ matrix.repetition }}
       PILOT_PROFILE_SDN_GC: ${{ inputs.profile_sdn_gc && 'enabled' || '' }}
       PILOT_FREEZE_SDN_GC: ${{ inputs.freeze_sdn_gc && 'enabled' || '' }}
@@ -80,10 +87,10 @@ jobs:
         working-directory: candidate
     steps:
       - name: Check acceptance host (D-02 option A)
-        if: ${{ inputs.qualified_cpu_models != '' }}
+        if: ${{ inputs.profile == 'H5' || inputs.qualified_cpu_models != '' }}
         working-directory: .
         env:
-          QUALIFIED_CPU_MODELS: ${{ inputs.qualified_cpu_models }}
+          QUALIFIED_CPU_MODELS: ${{ inputs.profile == 'H5' && 'AMD EPYC 9V45 96-Core Processor; Intel(R) Xeon(R) 6975P-C' || inputs.qualified_cpu_models }}
         run: |
           model="$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')"
           echo "cpu_model=${model}"
@@ -221,11 +228,11 @@ jobs:
                   print(f"::add-mask::{value}")
                   dst.write(f"{key}={value}\n")
           PY
-      - name: Verify the plan and run H1/M3 live
+      - name: Verify the plan and run M3 live
         continue-on-error: ${{ (inputs.fault_spec != '' || inputs.runtime_fault_spec != '') }}
         run: |
           export PYTHONPATH="$PWD"
-          export PILOT_RUN_ID="ci-h1-m3-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$PILOT_REPETITION"
+          export PILOT_RUN_ID="ci-${PILOT_PROFILE,,}-m3-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$PILOT_REPETITION"
           printf 'PILOT_RUN_ID=%s\n' "$PILOT_RUN_ID" >> "$GITHUB_ENV"
           .venv-runner/bin/python - <<'PY'
           import os
@@ -234,8 +241,9 @@ jobs:
           from integration.orchestration.run_manifest import create_plan, validate_plan, write_new
 
           data, sdn = os.environ["DATA_URL"], os.environ["SDN_URL"]
+          profile = os.environ["PILOT_PROFILE"]
           plan = create_plan(
-              Path.cwd(), profile="H1", method_id="M3", run_id=os.environ["PILOT_RUN_ID"],
+              Path.cwd(), profile=profile, method_id="M3", run_id=os.environ["PILOT_RUN_ID"],
               schedule_file="experiments/scenarios/demand_plan.csv",
               schedule_id="S1_seed11", seed=11, execution_mode="integration", data_mode="live",
               data_base_url=data, sdn_base_url=sdn, release_url=data + "/v1/network/demand",
@@ -247,8 +255,11 @@ jobs:
           required_env(os.environ)
           verify_database(plan)
           approval = {k: plan[k] for k in ("git_commit", "run_id", "config_hash", "profile")}
-          approval.update(gate="G2_PILOT_AUTHORIZED",
-                          approval_ref="User approved the Runner Snapshot fix and its H1/M3 validation on 2026-12-03. Candidate SHA and run context are pinned by this job.")
+          approval_refs = {
+              "H1": "User approved the Runner Snapshot fix and its H1/M3 validation on 2026-12-03.",
+              "H5": "User approved the H5-B M3 pilot after TC-I06 passed in Actions run 48249255468.",
+          }
+          approval.update(gate="G2_PILOT_AUTHORIZED", approval_ref=approval_refs[profile])
           approved(plan, approval)
           write_new(Path(runtime["state_dir"]).parent / "qa_approval.json", approval)
           print("DB_PLAN_READBACK_PASS", plan["run_id"], plan["config_hash"])
@@ -287,7 +298,7 @@ jobs:
           wait "$diagnostics_pid" || true
           exit "${launcher_rc:-0}"
       - name: Summarize live evidence
-        if: always()
+        if: always() && env.PILOT_RUN_ID != ''
         run: |
           if [[ -z "$PILOT_RUN_ID" || ! -d "experiments/runs/$PILOT_RUN_ID" ]]; then exit 0; fi
           sudo chown -R "$(id -u):$(id -g)" "experiments/runs/$PILOT_RUN_ID"
@@ -328,16 +339,23 @@ jobs:
           status = state / "execution_status.json"
           if status.exists():
               shutil.copyfile(status, dst / status.name)
+          plan = json.loads((run / "manifest.plan.json").read_text())
           with read_cursor() as cur:
               cur.execute("SELECT status FROM public.runs WHERE run_id=%s", (run_id,))
               row = cur.fetchone()
               summary = {"run_id": run_id, "checkout": os.environ["CANDIDATE"],
                          "target": "GitHub-hosted Ubuntu 24.04 VM",
+                         "profile": plan["profile"],
                          "data_status": row["status"] if row else None}
               for table in ("demand_observations", "traffic_actual", "link_samples", "snapshots",
                             "forecast_batches", "predictions", "decision_batches"):
                   cur.execute(f"SELECT count(*) AS n FROM public.{table} WHERE run_id=%s", (run_id,))
                   summary[table] = cur.fetchone()["n"]
+              cur.execute("""
+                  SELECT count(*) AS n FROM public.ready_forecast_batches
+                  WHERE run_id = %s AND actual_rows = %s
+              """, (run_id, plan["expected_forecast_rows"]))
+              summary["ready_forecasts_with_expected_rows"] = cur.fetchone()["n"]
               cur.execute("""
                   SELECT detail->>'status' AS status, detail->>'stage' AS stage,
                          detail->>'error_type' AS error_type, detail->>'http_status' AS http_status,
@@ -373,6 +391,16 @@ jobs:
                           )
               summary.update(snapshots_attempted=snapshots_attempted,
                              snapshots_within_200ms=snapshots_within_budget)
+              for name in ("FORECAST", "FORECAST_READY"):
+                  samples = sorted(
+                      stage["elapsed_ms"] for tick in ticks for stage in tick.get("stages", [])
+                      if stage["name"] == name
+                  )
+                  summary[f"{name.lower()}_timing_ms"] = {
+                      "count": len(samples),
+                      "p95": samples[(95 * len(samples) + 99) // 100 - 1] if samples else None,
+                      "max": samples[-1] if samples else None,
+                  }
               optimization_ticks = [
                   tick for tick in ticks
                   if any(stage["name"] == "OPTIMIZATION" for stage in tick.get("stages", []))
@@ -414,9 +442,9 @@ jobs:
               (dst / log.name).write_text(tail + "\n")
           PY
       - name: Validate TC-I01 metrics from raw evidence
-        if: inputs.packet_deadline_s != '' && inputs.fault_spec == '' && inputs.runtime_fault_spec == ''
+        if: (inputs.profile == 'H5' || inputs.packet_deadline_s != '') && inputs.fault_spec == '' && inputs.runtime_fault_spec == ''
         env:
-          PACKET_DEADLINE_S: ${{ inputs.packet_deadline_s }}
+          PACKET_DEADLINE_S: ${{ inputs.profile == 'H5' && '0.5' || inputs.packet_deadline_s }}
         run: |
           .venv-runner/bin/python -m testing.scripts.validate_results pilot_evidence \
             --topology pilot_evidence/topology_bundle.json \
@@ -424,7 +452,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: runner-h1-native-pilot-${{ matrix.repetition }}${{ (inputs.fault_spec != '' || inputs.runtime_fault_spec != '') && '-fault' || '' }}
+          name: runner-${{ inputs.profile == 'H5' && 'h5' || 'h1' }}-native-pilot-${{ matrix.repetition }}${{ (inputs.fault_spec != '' || inputs.runtime_fault_spec != '') && '-fault' || '' }}
           path: candidate/pilot_evidence/
           if-no-files-found: ignore
           retention-days: 14
@@ -447,11 +475,16 @@ jobs:
           assert any(result["applied"] > 0 for result in results), "No verified route change"
           summary = json.loads(Path("pilot_evidence/sql_and_launcher_summary.json").read_text())
           status = json.loads(Path("pilot_evidence/execution_status.json").read_text())
+          plan = json.loads(Path("pilot_evidence/manifest.plan.json").read_text())
           assert summary["data_status"] == "ok" and status["execution_status"] == "FINALIZED"
           assert not any(status.get(key) for key in ("pending_decisions", "pending_apply", "pending_audit",
                                                      "pending_ml", "network_delivery_pending"))
           attempted = summary["snapshots_attempted"]
-          assert attempted >= 314, f"Only {attempted}/330 eligible ticks reached Snapshot"
+          eligible = plan["phases"]["measurement_seconds"] - plan["horizon_bins"] + 1 - plan["first_eligible_cutoff"]
+          assert attempted * 100 >= 95 * eligible, f"Only {attempted}/{eligible} eligible ticks reached Snapshot"
+          if plan["profile"] == "H5":
+              assert plan["horizon_bins"] == 5 and plan["expected_forecast_rows"] == 240
+              assert summary["ready_forecasts_with_expected_rows"] == summary["forecast_batches"] == control["ready_forecasts"], "Expected 240 PostgreSQL rows in every H5 batch"
           on_time = summary["snapshots_within_200ms"]
           assert on_time * 100 >= 95 * attempted, f"Only {on_time}/{attempted} Snapshot responses within 200 ms"
           optimized = summary["optimization_attempted"]

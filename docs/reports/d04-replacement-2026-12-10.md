@@ -1,0 +1,27 @@
+# Bộ lịch thay thế D-04 · 10/12/2026
+
+Nguồn sinh và bảng họ của bộ lịch cũ chưa tìm được. Bộ `d04-v1` là một bộ dữ liệu mới có thể tái tạo. Các kết quả trước đây vẫn gắn với lịch và SHA cũ. [Quyết định tiếp tục PASS_SYSTEM](pass-system-readiness-2026-12-10.md)
+
+## Thiết kế và cách tái tạo
+
+Mỗi seed tạo một họ từ khóa SHA-256 của phiên bản generator và số seed. Mỗi họ có ma trận demand nền, thứ tự hotspot, chu kỳ và pha dao động, cùng lịch burst riêng. Sáu scenario S1, S2a, S2b, S3, S4 và S5 là biến thể có chủ đích của cùng một họ. Họ được gán split trước khi tạo cửa sổ. Có 10 họ train, 5 họ validation và 5 họ test, tương ứng 60/30/30 lịch. Mỗi lịch có 420 bin và 48 luồng.
+
+Generator lưu demand trước và sau giới hạn 10 Mbps trên tổng gửi và tổng nhận của mỗi host. Provenance ghi mức tải fabric thấp nhất và cao nhất thực tế trên tuyến khởi tạo trong kỳ đo, bao gồm những scenario mà hotspot hoặc burst làm tải thay đổi. `parent_family_id` nằm trong từng dòng CSV. Data lưu mã họ trong `public.schedules.seed_family` và Runner kiểm nó khớp manifest cùng hash catalog trước khi mở lab. [Generator](../../network/traffic_schedules/generate_d04.py) · [Provenance](../../network/traffic_schedules/d04-v1/provenance.json) · [Ánh xạ họ](../../network/traffic_schedules/d04-v1/schedule_families.csv)
+
+Từ thư mục repo, dùng Python 3.11 với các thư viện trong `requirements-online.txt` và lock H1 hiện hành.
+
+```text
+python network/traffic_schedules/generate_d04.py --out <catalog>
+python -m testing.scripts.train_d04 --dataset <catalog> --out <training>
+python -m testing.scripts.stage_d04 <catalog> <training>
+```
+
+Cả hai Random Forest dùng chung danh sách cửa sổ L30/H tối đa 5, lấy 50.000 mẫu train với seed 2026. Giữ W=5, epsilon=0 và 150 cây như cấu hình huấn luyện đã khóa. H1 và H5 dùng nhãn một bước và năm bước tương ứng. Tập test chỉ dùng ở bước đánh giá. Hai deployment mới có profile riêng và giữ cấu hình H1/H5 cũ cho các hồ sơ đã phát hành.
+
+Huấn luyện và đánh giá ngoại tuyến đã hoàn tất. Bundle chứa 207.360 cửa sổ train, 103.680 validation và 103.680 test. Trên test, RF có MAE 0,007411 Mbps cho H1 và 0,011621 Mbps cho H5. Persistence lần lượt có MAE 0,004776 và 0,009850 Mbps. Các số này mô tả sai số dự báo theo từng horizon. Benchmark native đánh giá kết quả định tuyến riêng. [Model H1](../../ml/saved_models/d04-v1-h1/deployment.yaml) · [Model H5](../../ml/saved_models/d04-v1-h5/deployment.yaml)
+
+## Benchmark mới
+
+Mỗi khối chạy H1 M0–M4 theo thứ tự đã lập và thêm M3-H5 kế bên M3-H1 trên cùng VM Xeon 6975P-C. Các lượt trong khối dùng cùng lịch, seed, topology và hiệu chuẩn `s0-48121157660`. Vị trí H5 so với H1 đổi theo số khối. M4 đọc oracle theo profile riêng. Điều kiện hợp lệ gồm dữ liệu thô đầy đủ, độ phủ packet/fabric 100% và các kiểm tra vòng đời của launcher.
+
+Mẫu dùng so sánh gồm 30 lịch thuộc năm họ test độc lập theo thiết kế. Phân tích tính chênh lệch ghép cặp theo lịch, rồi tái mẫu năm họ thay vì 30 lịch. Một khối thiếu phương pháp, sai họ, sai SHA hoặc có lượt không hợp lệ sẽ làm trình phân tích dừng. [Chạy benchmark](../../testing/scripts/d04_benchmark.py) · [Phân tích theo họ](../../testing/scripts/analyze_d04.py)

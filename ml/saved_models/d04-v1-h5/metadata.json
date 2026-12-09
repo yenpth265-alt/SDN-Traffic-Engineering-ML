@@ -1,0 +1,44 @@
+{
+  "created_at_utc": "2026-12-09T18:25:32.847215Z",
+  "model_sha256": "6497dc8696d714f81a6d404d8102965d5af6fb110933c69e1539cd52a25c8d79",
+  "ml_config_sha256": "7b479afe521483de9a187ca769a08016cfcac668c06deea289b26a4f0db7fd22",
+  "bundle_sha256": "e386a10c36aa13a9a7ade18259283e7a270779abf2ce83e868ff2af69b6e1d27",
+  "bundle_files": {
+    "train.npz": "25cbd3872f19465e936315b65684c9db219547bae71c2db0c3c54bddf6be4184",
+    "train.csv": "1e983c99bca4dbc809e431efc30736337aa20d9927d9954fb2a858fb25cddf6b",
+    "validation.npz": "d9cd070ce0dc9db051c5734dbc3496359b41affbbb172fcfd5b8f5af9e2da21d",
+    "validation.csv": "dfc625b98e4dca2faa73f2bf34965564ba39e0a849ba7830ae96951f5581de79",
+    "test.npz": "cc32927535ccb83e762a1d458c3d9bcd638c3ea882466a3a0a7598aa6fc4315d",
+    "test.csv": "7a7ee8990dc4382d584bfd17c9ce88b993d1c5ffa7a311f85069d4dff79663ca"
+  },
+  "search_config_sha256": "4b99a882ccbab022e7985b3cbcdc705f5ff753781f041080da4ea61dff9839ee",
+  "libraries": {
+    "python": "3.11.15",
+    "numpy": "2.0.2",
+    "scikit_learn": "1.6.1",
+    "joblib": "1.5.3"
+  },
+  "train_sample_count": 207360,
+  "fit_sample_count": 50000,
+  "fit_sample_ids_sha256": "9ff3671da6b0a2b8a82dcd779f8c00ad1aad230bd15b3e3eebdf3b0b4f6d5750",
+  "validation_sample_ids_sha256": "d87233b5926fe528df3dd6950c7d79c9e66a85cf68c9a6e169031fa10ee7a6f6",
+  "refit_train_validation": false,
+  "test_used_for_selection": false,
+  "source_hashes": {
+    "history": "fe8f367aad51d82d97db224a1da5771919a74bc777675c60b6678c4cbf64a8ff",
+    "runs": "f13639fad7d45c53675448bc919ebee34d21058ecc7879503ff4746420f27e48",
+    "catalog": "5d9ce0f611062ce5c5235a3a3271af5b39a4f955f3ae003f5a9532199f7d9f17"
+  },
+  "data_provenance": {
+    "kind": "offline_network_schedule",
+    "online_eligible": false,
+    "time_origin_kind": "artificial_utc_coordinate_not_execution_time",
+    "schedule_sha256": "c68fc49a10bc6e98d5f0dfbd655de5720ab7e49334c75f5b48b7c999b9e87bfa",
+    "seed_manifest_sha256": "b6893d191f0690099acf3c2529875c50852dcb90a051863ee46164be2000bc1a",
+    "warmup_seconds": 60,
+    "measurement_seconds": 360,
+    "family_policy": "Explicit generated parent families assigned to splits before windowing",
+    "note": "Requested demand plan only; no measured network delivery, release or route evidence. Timing arguments are explicit offline assumptions, not a change to Network config.",
+    "family_provenance_sha256": "f66df83792a2a962e6a1d42146af6f6bb236701bcebb5097d602fa53fa650d93"
+  }
+}

@@ -90,16 +90,21 @@ def baseline_manifest(root):
     return b
 
 
-def pinned_profile(root, profile):
+def pinned_profile(root, profile, study=None):
     b = baseline_manifest(root)["config"]
     require(profile in PROFILES, "Choose H1 or H5 explicitly")
-    runtime = read_yaml(root / PROFILES[profile])
+    require(study in (None, "d04-v1"), "Unknown benchmark study")
+    runtime_path = PROFILES[profile] if study is None else Path(f"configs/experiments/d04_{profile.lower()}.yaml")
+    runtime = read_yaml(root / runtime_path)
     selected = read_yaml(root / runtime["ml_deployment_config"])
     opt = read_yaml(root / runtime["optimization_config"])
     net_dir = root / runtime["network_config_dir"]
     topology = read_json(net_dir / "topology_bundle.json")
     network = read_yaml(net_dir / "config.yaml")
     expected = b["model"] if profile == "H1" else b["experimental_h5"]
+    if study == "d04-v1":
+        locked = read_json(root / "configs/experiments/d04_deployments.json")[profile]
+        expected = {**expected, **{key: locked[key] for key in ("model_sha256", "ml_config_sha256")}}
     for key in ("lookback_L", "horizon_H", "model_version", "model_sha256", "ml_config_sha256"):
         require(selected[key] == expected[key], f"Deployment {key} differs from baseline")
     require(selected["delta_s"] == 1 and selected["ma_window"] == 5 and
@@ -184,11 +189,22 @@ def compute_run_hash(root, manifest):
                                base_dir=root, prefix="")
 
 
+def bind_study_schedule(root, study, identity):
+    if study == "d04-v1":
+        registry = read_json(root / "network/traffic_schedules/d04-v1/provenance.json")
+        record = next((row for row in registry["schedules"] if row["schedule_id"] == identity["schedule_id"]), None)
+        require(record is not None and identity["schedule_sha256"] == registry["catalog_csv_sha256"] and
+                all(record[key] == identity[key] for key in ("scenario_id", "seed", "split", "parent_family_id")),
+                "D-04 schedule/family differs from approved study registry")
+        identity["seed_family_locked"] = True
+    return identity
+
+
 def create_plan(root, *, profile, method_id, seed, schedule_file, schedule_id,
                 execution_mode, data_mode, data_base_url=None, sdn_base_url=None,
-                release_url=None, telemetry_url=None, run_id=None, source_checkout=None):
+                release_url=None, telemetry_url=None, run_id=None, source_checkout=None, study=None):
     root = Path(root).resolve()
-    b, runtime, selected, topology, network = pinned_profile(root, profile)
+    b, runtime, selected, topology, network = pinned_profile(root, profile, study)
     if source_checkout is None:
         source_checkout = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     require(re.fullmatch(r"[0-9a-f]{40}", source_checkout), "Full Git checkout SHA required")
@@ -198,7 +214,7 @@ def create_plan(root, *, profile, method_id, seed, schedule_file, schedule_id,
     require(profile != "H5" or method_id == "M3", "H5 experimental lane currently restricts method to M3")
     require(isinstance(schedule_id, str) and SAFE_ID.fullmatch(schedule_id), "Invalid schedule ID")
     schedule_file = safe_path(schedule_file, root)
-    identity = inspect_schedule(root / schedule_file, schedule_id, seed, topology, b)
+    identity = bind_study_schedule(root, study, inspect_schedule(root / schedule_file, schedule_id, seed, topology, b))
     if data_mode in ("benchmark", "oracle"):
         require(identity["split"] == "test", "Benchmark/oracle requires test split")
     run_id = run_id or f"runner-{profile.lower()}-{method_id.lower()}-{uuid.uuid4().hex}"
@@ -249,6 +265,9 @@ def create_plan(root, *, profile, method_id, seed, schedule_file, schedule_id,
                 "run_started_at_utc": None, "traffic_started_at_utc": None, "measurement_started_at_utc": None,
                 "origin_state": "UNBOUND", "gate": "G2_PREPARATION_ONLY"}
     calibration = read_yaml(root / runtime["optimization_config"]).get("calibration_version")
+    if study:
+        manifest["scope"] = "D04_V1_BENCHMARK"
+        manifest["study"] = spec["study"] = study
     if calibration:
         manifest["calibration_version"] = spec["calibration_version"] = calibration
     directory = root / run_dir
@@ -267,7 +286,9 @@ def validate_plan(root, manifest):
     require(manifest.get("schema_version") == SCHEMA and manifest.get("baseline_commit") == BASELINE,
             "Invalid Runner manifest schema/baseline")
     require(SAFE_ID.fullmatch(manifest["run_id"]), "Invalid run ID")
-    b, template, selected, topology, network = pinned_profile(root, manifest["profile"])
+    study = manifest.get("study")
+    require(study == manifest["config_hash_inputs"].get("study"), "Benchmark study binding mismatch")
+    b, template, selected, topology, network = pinned_profile(root, manifest["profile"], study)
     runtime_path = f"experiments/runs/{manifest['run_id']}/runtime.yaml"
     expected_paths = [f"{template['network_config_dir']}/{p}" for p in NETWORK_FILES] + [
         template["optimization_config"], template["ml_deployment_config"], runtime_path]
@@ -302,8 +323,8 @@ def validate_plan(root, manifest):
     require(manifest["phases"] == dict(warmup_seconds=b["warmup_s"],
             measurement_seconds=b["measurement_s"], drain_seconds=b["drain_s_profile"]),
             "Phase settings differ from baseline")
-    identity = inspect_schedule(root / safe_path(manifest["schedule_file"], root), manifest["schedule_id"],
-                                manifest["seed"], topology, b)
+    identity = bind_study_schedule(root, study, inspect_schedule(
+        root / safe_path(manifest["schedule_file"], root), manifest["schedule_id"], manifest["seed"], topology, b))
     require(all(manifest[k] == v for k, v in identity.items()), "Schedule identity/bytes changed")
     if manifest["mode"] in ("benchmark", "oracle"):
         require(identity["split"] == "test", "Benchmark/oracle requires test split")

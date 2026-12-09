@@ -64,4 +64,12 @@ Hồ sơ SDN standalone có counter OVS và traffic chạy thật khi đổi `0x
 | Danh sách live bắt buộc · G2/G4 | Có bằng chứng hợp đồng, regression và native trong các phạm vi ghi ở trên. | Chốt theo từng ca mức bằng chứng yêu cầu và mức kế thừa được phép trên release. Các nhánh bắt buộc ở mức native còn thiếu trace phải chạy đúng ca rồi ghi expected/actual. Kế hoạch hiện hành quy định waiver không được tính là ca đạt. |
 | Sổ lỗi và phê duyệt release · G1–G6 | Đợt rà xác định D-04 và mức bằng chứng native là việc cần giải quyết. Kết quả timing AMD là giới hạn phần cứng đã ghi. [Checklist](../../testing/baselines/2026_11_30/readiness_checklist.md) | Đối chiếu tất cả ca bắt buộc với kết quả, ghi fix/retest cho các phát hiện trong phạm vi và xác nhận zero blocker/major. Chủ đề tài chốt cách ghi phê duyệt theo vai trò. Nếu quy tắc release thay đổi sang một đầu mối ký, ghi rõ quy tắc đó cùng SHA, profile, hash, UTC và quyết định cuối. [Hồ sơ ký của baseline 30/11](../../testing/baselines/2026_11_30/signoff_records.json) |
 
-Phần phê duyệt ứng viên cần ghi họ tên và vai trò người ký, SHA, profile, CPU, hash model/config và hiệu chuẩn, giờ UTC, verdict, liên kết bằng chứng và tình trạng blocker/major. Theo checklist hiện hành, các vai trò xác nhận gồm Network, Data, ML, G0, SDN, Runner và QA. Báo cáo này ghi tình trạng và căn cứ cho quyết định sắp tới.
+## Chỉ đạo xử lý sau rà soát · 10/12/2026
+
+Runner/QA Thanh Nguyen Duc (`ndtchumoa`) xác nhận là đầu mối duy nhất ký release. Quyết định ký cuối cần ghi SHA, profile, CPU, hash model/config và hiệu chuẩn, giờ UTC, verdict, liên kết bằng chứng và tình trạng blocker/major.
+
+- D-04 dùng bộ lịch mới có họ truy xuất được nếu nguồn cũ vẫn thiếu. Huấn luyện lại H1 và H5, rồi chạy lại 30 khối H1 M0–M4 và 30 lượt M3-H5 trên bộ test mới, ghép cặp theo lịch và phân tích theo họ. Kết quả cũ vẫn là bằng chứng lịch sử của bộ lịch cũ.
+- Chạy live TC-S01X và restart Runner khi Apply journal đang pending. F03 và F08 kế thừa bằng chứng hiện có trong phạm vi đã ghi. Hai nhánh F03 ngưỡng thật và F08 incumbent đã có bằng chứng ở mức PostgreSQL hoặc regression tương ứng.
+- Phạm vi timing tiếp tục dùng H1 trên Xeon 6975P-C và ngưỡng 400 ms. Phê duyệt cuối chờ đối chiếu các lượt bổ sung và kết quả benchmark mới.
+
+Tiến độ triển khai ghi tại [bộ lịch thay thế D-04](d04-replacement-2026-12-10.md) và [bằng chứng TC-S01X/restart](native-acceptance-2026-12-10.md).

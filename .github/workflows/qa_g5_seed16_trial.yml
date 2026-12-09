@@ -1,23 +1,29 @@
-name: QA G5 S1_seed16 trial block
+name: QA native benchmark block
 
 on:
   push:
-    branches: [qa/g5-s1-seed16-block]
+    branches: [qa/g5-s1-seed16-block, qa/d04-renewal-smoke, qa/d04-renewal-run]
     paths:
       - .github/workflows/qa_g5_seed16_trial.yml
       - testing/scripts/g5_seed16_trial.py
+      - testing/scripts/d04_benchmark.py
+      - configs/experiments/d04_deployments.json
 
 permissions:
   contents: read
 
 concurrency:
-  group: qa-g5-s1-seed16
+  group: native-benchmark-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   block:
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        block: ${{ fromJSON(github.ref_name == 'qa/d04-renewal-run' && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30]' || '[1]') }}
     services:
       postgres:
         image: postgres:17
@@ -31,6 +37,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       CANDIDATE: ${{ github.sha }}
+      QA_SCHEDULE_CATALOG: ${{ startsWith(github.ref_name, 'qa/d04-renewal-') && 'd04-v1' || '' }}
       DATA_URL: http://172.31.240.1:8000
       SDN_URL: http://127.0.0.1:18080
       PYTHONUNBUFFERED: '1'
@@ -49,10 +56,12 @@ jobs:
           lscpu > g5-evidence/host.txt
           uname -a >> g5-evidence/host.txt
           model="$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')"
-          case "$model" in
-            'AMD EPYC 9V45 96-Core Processor'|'Intel(R) Xeon(R) 6975P-C') echo "D02_QUALIFIED $model" ;;
-            *) echo "::error::ENVIRONMENT_NOT_QUALIFIED: $model"; exit 1 ;;
-          esac
+          if [[ "$model" == 'Intel(R) Xeon(R) 6975P-C' || ( -z "$QA_SCHEDULE_CATALOG" && "$model" == 'AMD EPYC 9V45 96-Core Processor' ) ]]; then
+            echo "D02_QUALIFIED $model"
+          else
+            echo "::error::ENVIRONMENT_NOT_QUALIFIED: $model"
+            exit 1
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -154,7 +163,10 @@ jobs:
 
           out = Path("experiments/scenarios/demand_plan.csv")
           out.parent.mkdir(parents=True, exist_ok=True)
-          with zipfile.ZipFile("network/traffic_schedules/demand_plan.zip") as bundle:
+          archive = Path("network/traffic_schedules")
+          if os.environ.get("QA_SCHEDULE_CATALOG") == "d04-v1":
+              archive /= "d04-v1"
+          with zipfile.ZipFile(archive / "demand_plan.zip") as bundle:
               with bundle.open("demand_plan.csv") as src, out.open("xb") as dest:
                   shutil.copyfileobj(src, dest)
           env = {"SDN_DATABASE_URL": writer, "SDN_QA_READBACK_DATABASE_URL": reader}
@@ -166,12 +178,27 @@ jobs:
                   print(f"::add-mask::{value}")
                   dst.write(f"{key}={value}\n")
           PY
-      - name: Execute the five-method trial on the same host
-        run: .venv-runner/bin/python -u -m testing.scripts.g5_seed16_trial
+      - name: Execute the paired block on the same host
+        run: |
+          if [[ "$QA_SCHEDULE_CATALOG" == d04-v1 ]]; then
+            .venv-runner/bin/python -u -m testing.scripts.d04_benchmark '${{ matrix.block }}'
+          else
+            .venv-runner/bin/python -u -m testing.scripts.g5_seed16_trial
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: g5-s1-seed16-m0-m4-raw
+          name: ${{ env.QA_SCHEDULE_CATALOG == 'd04-v1' && format('d04-block-{0}-attempt-{1}', matrix.block, github.run_attempt) || 'g5-s1-seed16-m0-m4-raw' }}
           path: candidate/g5-evidence/
           if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always() && env.QA_SCHEDULE_CATALOG == 'd04-v1'
+        with:
+          name: d04-summary-block-${{ matrix.block }}-attempt-${{ github.run_attempt }}
+          path: |
+            candidate/g5-evidence/protocol.json
+            candidate/g5-evidence/block-results.json
+            candidate/g5-evidence/host.txt
+          if-no-files-found: warn
           retention-days: 30

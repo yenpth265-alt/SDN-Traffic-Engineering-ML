@@ -1,0 +1,24 @@
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:14: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key: dsa.DSAPublicKey
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:15: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key_cls = dsa.DSAPublicKey
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:77: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key: dsa.DSAPrivateKey
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:78: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key_cls = dsa.DSAPrivateKey
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:14: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key: dsa.DSAPublicKey
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:15: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key_cls = dsa.DSAPublicKey
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:77: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key: dsa.DSAPrivateKey
+/home/runner/work/SDN-Traffic-Engineering-ML/SDN-Traffic-Engineering-ML/candidate/.venv-sdn/lib/python3.11/site-packages/dns/dnssecalgs/dsa.py:78: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  key_cls = dsa.DSAPrivateKey
+1 RLock(s) were not greened, to fix this error make sure you run eventlet.monkey_patch() before importing any other modules.
+loading app sdn.apps.ryu_s0_app
+loading app os_ken.controller.ofp_handler
+instantiating app sdn.apps.ryu_s0_app of RyuS0App
+instantiating app os_ken.controller.ofp_handler of OFPHandler
+Starting SDN Northbound HTTP API on [redacted]
+S0 Bootstrap Report: S0BootstrapReport(run_id='ci-h1-m3-48009363489-1-2', topology_version='v1.0', topology_hash='ec6c6969019b1c36744339fb54f0f608c95402ae972859b30710dc44b5dc3956', connected_dpids=(1, 2, 3, 4, 5, 6), bootstrapped_48_inter_edge_installed=True, verified_48_flows=False, state_version=1, reconcile_required=True, pingall_inter_edge_only_ready=True, pingall_full_mesh_ready=False, intra_edge_pairs_covered=True, arp_handling_configured=False, note='48 inter-edge flows installed and FlowStats read-back confirmed on P1 (0/48 verified, 48/48 awaiting traffic).', readiness_state=<S0ReadinessState.VERIFICATION_PENDING: 'VERIFICATION_PENDING'>, rules_readback_ok=True, helpers_installed_ok=True, failed_stage=None, verified_flow_count=0, pending_traffic_flow_count=48, port_validation_report=PortAndAdjacencyValidationReport(catalog_validated=True, port_desc_validated=True, link_adjacency_verified=False, adjacency_status='PORT_DESC_ONLY_ADJACENCY_UNVERIFIED', missing_switches=(), missing_ports_by_switch={}, down_ports_by_switch={}, adjacency_mismatches=()))
+S0 Reconciled & VERIFIED all 48 flows (state_version=2).

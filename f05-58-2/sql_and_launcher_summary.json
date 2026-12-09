@@ -1,0 +1,56 @@
+{
+  "run_id": "ci-h1-m3-48001173166-2-2",
+  "checkout": "a4cd7434004cacd09dc49773e6c76212c62b5ff4",
+  "target": "GitHub-hosted Ubuntu 24.04 VM",
+  "data_status": "ok",
+  "demand_observations": 20160,
+  "traffic_actual": 20160,
+  "link_samples": 10320,
+  "snapshots": 330,
+  "forecast_batches": 0,
+  "predictions": 0,
+  "decision_batches": 0,
+  "tick_outcomes_by_stage": [
+    {
+      "status": "SKIPPED_FORECAST",
+      "stage": "FORECAST",
+      "error_type": null,
+      "http_status": null,
+      "count": 330,
+      "elapsed_ms_mean": 231.38
+    },
+    {
+      "status": "SKIPPED_WARMUP",
+      "stage": null,
+      "error_type": null,
+      "http_status": null,
+      "count": 30,
+      "elapsed_ms_mean": 2.65
+    }
+  ],
+  "snapshot_quality": [
+    {
+      "quality_status": "VALID",
+      "count": 330
+    }
+  ],
+  "snapshots_attempted": 330,
+  "snapshots_within_200ms": 330,
+  "optimization_attempted": 0,
+  "optimization_budget_measured": 0,
+  "optimization_budget_at_least_400ms": 0,
+  "optimization_min_remaining_ms": null,
+  "s0_probes_successful": 48,
+  "last_stage": "completed",
+  "failure_type": null,
+  "delivery_verified": true,
+  "pass_system": false,
+  "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+  "cpu_count": 4,
+  "load_average": [
+    0.5625,
+    0.45556640625,
+    0.3134765625
+  ],
+  "sdn_gc_freeze": false
+}

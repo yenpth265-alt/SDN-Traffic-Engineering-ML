@@ -1,0 +1,124 @@
+{
+  "schema_version": "native_launcher_evidence_v1",
+  "run_id": "ci-h1-m3-48001173166-2-2",
+  "git_commit": "a4cd7434004cacd09dc49773e6c76212c62b5ff4",
+  "config_hash": "bfe1a4ce4fb9e90e767628d3adddfd30e255b678522e3f5a62e4b1a0ab1a6e76",
+  "profile": "H1",
+  "lookback_L": 30,
+  "horizon_H": 1,
+  "model_sha256": "cc3e7a24a5ad9f2e39471efca210650b1f6562cc06505c06592f9404970726d1",
+  "pass_system": false,
+  "delivery_verified": true,
+  "origins": {
+    "run_started_at_utc": "2026-12-08T06:43:48.526961Z",
+    "traffic_started_at_utc": "2026-12-08T06:45:18.526961Z",
+    "measurement_started_at_utc": "2026-12-08T06:46:18.526961Z"
+  },
+  "runtime_fault": {
+    "fault_id": "F05",
+    "forecast_timeout_ms": 1
+  },
+  "last_stage": "completed",
+  "registration": {
+    "registration_inserted": 1,
+    "identical_replay_inserted": 0,
+    "topology_hash": "ec6c6969019b1c36744339fb54f0f608c95402ae972859b30710dc44b5dc3956",
+    "status": "running"
+  },
+  "s0_probes": {
+    "successful": 48,
+    "flows": {
+      "0x103": true,
+      "0x104": true,
+      "0x105": true,
+      "0x106": true,
+      "0x107": true,
+      "0x108": true,
+      "0x203": true,
+      "0x204": true,
+      "0x205": true,
+      "0x206": true,
+      "0x207": true,
+      "0x208": true,
+      "0x301": true,
+      "0x302": true,
+      "0x305": true,
+      "0x306": true,
+      "0x307": true,
+      "0x308": true,
+      "0x401": true,
+      "0x402": true,
+      "0x405": true,
+      "0x406": true,
+      "0x407": true,
+      "0x408": true,
+      "0x501": true,
+      "0x502": true,
+      "0x503": true,
+      "0x504": true,
+      "0x507": true,
+      "0x508": true,
+      "0x601": true,
+      "0x602": true,
+      "0x603": true,
+      "0x604": true,
+      "0x607": true,
+      "0x608": true,
+      "0x701": true,
+      "0x702": true,
+      "0x703": true,
+      "0x704": true,
+      "0x705": true,
+      "0x706": true,
+      "0x801": true,
+      "0x802": true,
+      "0x803": true,
+      "0x804": true,
+      "0x805": true,
+      "0x806": true
+    }
+  },
+  "sdn": {
+    "connected_switches": 6,
+    "verified_flows": 48,
+    "state_version": 2,
+    "sync_gate": true
+  },
+  "initial_routing_db": {
+    "verified_rows": 48,
+    "state_version": 2
+  },
+  "launch_barrier": {
+    "receivers": 8,
+    "senders": 8,
+    "telemetry": 1,
+    "shared_traffic_origin_utc": "2026-12-08T06:45:18.526961Z",
+    "ready_at_utc": "2026-12-08T06:44:05.926403Z"
+  },
+  "network": {
+    "demand_rows": 20160,
+    "link_rows": 10320,
+    "traffic_rows": 20160,
+    "telemetry_batches": 430,
+    "expected_telemetry_bins": 430,
+    "missing_telemetry_bins": [],
+    "traffic_rows_with_missing_measurements": 0,
+    "replay_inserted": {
+      "demand": 0,
+      "telemetry": 0,
+      "traffic": 0
+    },
+    "producer_payload_match": true,
+    "duplicate_readback_unchanged": true
+  },
+  "control": {
+    "ready_forecasts": 0,
+    "decision_batches": 0,
+    "apply_results": {},
+    "control_observed": false,
+    "status": "NOT_OBSERVED"
+  },
+  "run_status": "ok",
+  "status_replay_updated": 0,
+  "runner_state": "state/236e3fddd0fa96534ff93c2b7b9223c93e976833160c827f59c08b8bbbd1338b"
+}

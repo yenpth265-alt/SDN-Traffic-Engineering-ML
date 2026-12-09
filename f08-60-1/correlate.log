@@ -1,0 +1,6 @@
+[+] Correlated 20640 records -> experiments/runs/ci-h1-m3-48009363489-5-1/raw/correlated_traffic.csv (TrafficBatch chunks: 5, max 4096 rows/batch)
+[+] POST /v1/network/traffic ci-h1-m3-48009363489-5-1:traffic:0 (4096 rows) succeeded (status=200)
+[+] POST /v1/network/traffic ci-h1-m3-48009363489-5-1:traffic:1 (4096 rows) succeeded (status=200)
+[+] POST /v1/network/traffic ci-h1-m3-48009363489-5-1:traffic:2 (4096 rows) succeeded (status=200)
+[+] POST /v1/network/traffic ci-h1-m3-48009363489-5-1:traffic:3 (4096 rows) succeeded (status=200)
+[+] POST /v1/network/traffic ci-h1-m3-48009363489-5-1:traffic:4 (3776 rows) succeeded (status=200)

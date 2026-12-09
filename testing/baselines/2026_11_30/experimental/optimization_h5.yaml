@@ -18,3 +18,23 @@ sdn_base_url: "http://127.0.0.1:18080"
 network_config_dir: "configs/network"
 # Frozen ML selection; horizon and calibration must match the model artifact.
 ml_deployment_config: "ml/saved_models/offline-L30-H5/deployment.yaml"
+
+# Apply the same approved S0 fabric factors as the H1 G5 benchmark.
+calibration_version: "s0-48121157660"
+k_e:
+  c1>e1: 1.042
+  c1>e2: 1.042
+  c1>e3: 1.042
+  c1>e4: 1.042
+  c2>e1: 1.042
+  c2>e2: 1.042
+  c2>e3: 1.042
+  c2>e4: 1.042
+  e1>c1: 1.042
+  e1>c2: 1.042
+  e2>c1: 1.042
+  e2>c2: 1.042
+  e3>c1: 1.042
+  e3>c2: 1.042
+  e4>c1: 1.042
+  e4>c2: 1.042

@@ -49,6 +49,6 @@ Khi đọc hồ sơ v2, đối chiếu [crosswalk ID lịch sử](reference/lega
 | ID | Điều kiện | Hiện trạng |
 |---|---|---|
 | AC-M05 | Check model/config bytes; native H5 Predictor L30→240, no fallback, 48×5, Data schema, RunCreate H5, G0 mean H5 without double epsilon; compare H1 48 rows; profile binding | PASS_LOCAL_REPORTED (TC-M05, 1/1, 22.40s; [log](evidence/tc_m05_local_20261130.log)) |
-| AC-I06 | Actual H5 producer output qua API PostgreSQL, READY 240, replay một batch/240 predictions, G0 ready context; run_id và deployment đúng | NOT_RUN, controlled PostgreSQL execution required |
+| AC-I06 | Actual H5 producer output qua API PostgreSQL, READY 240, replay một batch/240 predictions, G0 ready context; run_id và deployment đúng | **PASS_CI** trên `main@d3050f8`. [Log TC-I06](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48249255468/job/148115281943) |
 
 Không dùng fixture TC-I03 thay cho AC-M05/AC-I06. G1 formal sign-off phụ thuộc owner/chốt phạm vi H5; G2 readiness hotfix chưa nằm trong baseline.

@@ -15,6 +15,8 @@ import subprocess
 import sys
 from typing import Any
 
+MEASURED_COUNTER_STATUSES = frozenset({"OK", "WRAPPED"})
+
 PORT_HEADER_RE = re.compile(r"^\s*port\s+(\d+|LOCAL)\s*:", re.IGNORECASE)
 TX_LINE_RE = re.compile(
     r"tx\s+pkts\s*=\s*(\d+|\?)\s*,\s*bytes\s*=\s*(\d+|\?)\s*,\s*drop\s*=\s*(\d+|\?)\s*,\s*errs\s*=\s*(\d+|\?)",

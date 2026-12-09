@@ -108,6 +108,7 @@ def recompute(run_dir, topology, *, packet_deadline_s, minimum_coverage=1.0):
             samples = [r for r in batch["samples"] if r["link_id"] in fabric]
             values = [r.get("utilization") for r in samples]
             valid = (len(samples) == len(fabric) and {r["link_id"] for r in samples} == fabric
+                     and all(r.get("counter_status", "OK") in {"OK", "WRAPPED"} for r in samples)
                      and all(type(v) in (int, float) and math.isfinite(v) and v >= 0 for v in values))
             if index in mlu_by_bin:
                 errors.append(f"Duplicate telemetry bin {index}")

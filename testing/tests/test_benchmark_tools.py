@@ -58,10 +58,20 @@ def test_recompute_100_sent_90_unique_excludes_duplicate_late_packet(tmp_path):
     assert result["status"] == "VALID"
     assert result["loss_ratio"] == .1 and result["received_unique_packets"] == 90
     assert result["unique_goodput_mbps"] == .072 and result["mlu_mean"] == .8
+    batch["samples"][0]["counter_status"] = "RESET"
+    (raw / "link_samples.jsonl").write_text(json.dumps(batch) + "\n")
+    reset = recompute(tmp_path, topology, packet_deadline_s=.5)
+    assert reset["status"] == "INCOMPLETE" and reset["coverage"]["fabric"] == 0
+    assert reset["mlu_mean"] is None and reset["mlu_p95"] is None
+    del batch["samples"][0]["counter_status"]
     batch["samples"].pop()
     (raw / "link_samples.jsonl").write_text(json.dumps(batch) + "\n")
     incomplete = recompute(tmp_path, topology, packet_deadline_s=.5)
     assert incomplete["status"] == "INCOMPLETE" and incomplete["mlu_mean"] is None
+    write_csv(raw / "recvpkts_h3.csv", [field for field in packets[0] if field != "received_bytes"],
+              [{key: value for key, value in packet.items() if key != "received_bytes"} for packet in packets])
+    no_bytes = recompute(tmp_path, topology, packet_deadline_s=.5)
+    assert no_bytes["loss_ratio"] == .1 and no_bytes["unique_goodput_mbps"] is None
     (raw / "recvpkts_h3.csv").unlink()
     missing = recompute(tmp_path, topology, packet_deadline_s=.5)
     assert missing["loss_ratio"] is None and missing["unique_goodput_mbps"] is None

@@ -21,7 +21,7 @@ import time
 import urllib.error
 import urllib.request
 
-from counter_parser import compute_link_delta, read_switch_ports
+from counter_parser import MEASURED_COUNTER_STATUSES, compute_link_delta, read_switch_ports
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PARENT_DIR = os.path.dirname(SCRIPT_DIR)
@@ -410,7 +410,7 @@ def main():
                 delta_t_val = _positive_delta_t_or_none(delta_info.get("delta_t_s"))
                 is_valid_measurement = (
                     delta_t_val is not None
-                    and status_str not in ("missing_switch", "missing_port")
+                    and status_str in MEASURED_COUNTER_STATUSES
                 )
 
                 raw_drops = delta_info.get("tx_drops_delta", delta_info.get("delta_drops"))

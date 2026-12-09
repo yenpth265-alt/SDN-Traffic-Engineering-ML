@@ -74,6 +74,10 @@ def test_telemetry_never_substitutes_missing_link_or_zero(tmp_path):
         measured_utilization(path, "run", {"e1>c1", "e2>c1"}, NOW)
     with pytest.raises(ValueError, match="stale"):
         measured_utilization(path, "run", {"e1>c1"}, NOW + timedelta(seconds=3))
+    batch["samples"][0]["counter_status"] = "RESET"
+    path.write_text(json.dumps(batch) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Invalid fabric counter"):
+        measured_utilization(path, "run", {"e1>c1"}, NOW)
 
 
 def test_initial_ticks_are_audited_without_padding_history(tmp_path):

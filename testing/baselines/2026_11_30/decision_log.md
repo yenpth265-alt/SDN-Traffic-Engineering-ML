@@ -1,6 +1,13 @@
 # Sổ quyết định và xung đột tích hợp
 **Baseline kỹ thuật:** `main@4aca4e3dce888f56c961f56b2d3ff697fbb56103` — 30/11/2026. **Trạng thái:** TECHNICALLY_FROZEN; owner sign-off G1 PENDING, G2 PREPARATION_ONLY, PASS_SYSTEM=false. Nguồn phiên bản: [baseline_manifest.json](baseline_manifest.json).
 
+## Quyết định đóng đề tài — 10/12/2026
+
+- Runner/QA Thanh Nguyen Duc (`ndtchumoa`) là đầu mối quyết định cuối cùng và đã chỉ đạo đóng các mục còn mở. Hồ sơ đóng lấy `main@133f84de770928136ff3ccc6dc1904cac52a722e` làm mốc kỹ thuật và kế thừa bằng chứng theo SHA của từng lượt. [Quyết định đóng đề tài](../../../docs/reports/project-closeout-2026-12-10.md) · [CI trên mốc kỹ thuật](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48358611027)
+- **D-04** đóng với giới hạn suy luận trên tập lịch đã chạy. Ánh xạ `parent_family_id` của 120 lịch chưa xác minh, nên chưa có kết luận về họ xuyên split.
+- **D-02** đóng phạm vi timing đợt này trên Xeon 6975P-C, vẫn dùng ngưỡng 400 ms. Lượt AMD EPYC 9V45 còn 318,113 ms tại cutoff 99 và không thuộc phạm vi timing được xác nhận khi đóng đề tài.
+- **D-05** đóng phần bàn giao đề tài theo mức bằng chứng của từng ca F01–F12. Trạng thái `PASS_SYSTEM` và chữ ký lịch sử không thay đổi. **D-06, D-07 và D-08** theo phạm vi đã ghi trong quyết định tương ứng.
+
 ## 1. Quy ước trạng thái
 CODE_FIXED/TEST_FIXED = thay đổi nằm trong baseline hoặc suite đã chạy; CONTRACT_PASS = evidence CI đúng SHA; OWNER_PENDING = chưa có approval record; LIVE_PENDING/PILOT_REQUIRED = thiếu thực nghiệm. Không tự điền người/ký duyệt; owner dưới đây là vai trò và đầu mối tham chiếu từ sổ quyết định API, không phải người đã xác nhận.
 

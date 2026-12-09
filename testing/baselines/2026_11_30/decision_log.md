@@ -258,3 +258,10 @@ Phạm vi thực nghiệm H5 được mở lại để kiểm chứng PostgreSQL
 - **H5-C — 30/30 cặp VALID.** Checkout benchmark H5 `6aaa7b6d50c4e1814dcefacea26d56b33396d5d6` dựa trên main sau PR #64. H1 lấy từ G5 ở `b948d93633d63217dcf56828247e2ba6dfb2a541`. Mỗi cặp khớp lịch, seed, SHA-256 lịch và hiệu chuẩn `s0-48121157660`. Hai phía đạt D-02 và độ phủ packet/fabric 100%, với 22/30 cặp trùng model CPU. [Run H5-C](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48256291881/attempts/5) · [Bằng chứng từng cặp](evidence/h5_c_pairs_20261209.csv)
 
 **Kết luận D-08 đề nghị duyệt.** H5 đã chạy native. Dữ liệu 30 cặp chưa cho thấy H5 cải thiện hiệu quả định tuyến nhất quán. Các khoảng tái mẫu trên năm nhóm seed đều chứa 0. Phạm vi quyết định là kiểm chứng thực nghiệm H5, còn phạm vi nghiệm thu toàn hệ thống theo tiêu chí PASS_SYSTEM hiện hành. [Kết quả và giới hạn phân tích](../../../docs/reports/project-handoff.md#kết-quả-h5-a-đến-h5-c)
+
+#### Bản sao lưu bằng chứng H5
+
+Bản sao lưu cục bộ `H5-archive-2026-12-09` gồm 63 tệp với tổng dung lượng 794.487.795 byte. H5-A có một log CI, H5-B có hai ZIP pilot, H5-C có 30 ZIP dữ liệu thô và 30 ZIP tóm tắt. SHA-256 của 62 ZIP khớp với giá trị GitHub Actions công bố. SHA-256 của log CI được tính từ tệp gốc đã tải về.
+
+- [Manifest bản sao lưu H5](evidence/h5-archive/manifest.json) ghi tên tệp, dung lượng, run, attempt, URL nguồn và SHA-256.
+- [SHA256SUMS.txt](evidence/h5-archive/SHA256SUMS.txt) dùng để đối chiếu đủ 63 tệp trong bản sao lưu cục bộ.

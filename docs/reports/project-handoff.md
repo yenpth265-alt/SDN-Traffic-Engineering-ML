@@ -49,5 +49,6 @@ H5 có goodput cao hơn trên 12/30 lịch. Trung bình theo scenario, goodput t
 2. Từ bảng G5, chọn đúng run và attempt, rồi lấy artifact log/dữ liệu thô và artifact tóm tắt. GitHub Actions giữ artifact theo thời hạn của từng run. Khi cần lưu bằng chứng lâu hơn, lưu bản ZIP cùng SHA-256, manifest và định danh run/attempt.
 3. Từ checkout tương ứng, chạy `python -m testing.scripts.validate_results <run_dir> --packet-deadline-s 0.5` với từng thư mục dữ liệu của một lượt. Đối chiếu `VALID`, độ phủ, số liệu tóm tắt và khóa ghép `schedule_id` với báo cáo G6. [Kế hoạch kiểm thử](../../testing/baselines/2026_11_30/test_plan.md)
 4. Với H5-C, dùng định danh lượt và liên kết artifact H1/H5 trong CSV để đối chiếu từng cặp. Cột `loss_pp` tính bằng điểm phần trăm. Các cột chỉ số trong CSV đều lấy H5 trừ H1. [CSV 30 cặp](../../testing/baselines/2026_11_30/evidence/h5_c_pairs_20261209.csv)
+5. Đối chiếu 63 tệp bằng chứng H5-A đến H5-C trong bản sao lưu cục bộ `H5-archive-2026-12-09`. Manifest ghi đúng run, attempt và URL nguồn cho từng tệp. [Manifest H5](../../testing/baselines/2026_11_30/evidence/h5-archive/manifest.json) · [SHA256SUMS.txt](../../testing/baselines/2026_11_30/evidence/h5-archive/SHA256SUMS.txt)
 
 Runner/QA giữ quyền phê duyệt cho các đợt chạy, cấu hình hoặc phạm vi nghiệm thu tiếp theo.

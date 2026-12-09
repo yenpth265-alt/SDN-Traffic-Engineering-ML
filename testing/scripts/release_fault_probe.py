@@ -12,7 +12,7 @@ from integration.orchestration.run_manifest import read_json, require
 from testing.scripts.check_input_fault_pilot import read_target
 
 
-INVALID_OUTPUTS = {35: "NaN", 40: "Inf", 45: "shape"}
+INVALID_OUTPUTS = {35: "NaN", 40: "Inf", 45: "shape", 50: "offset_type", 55: "missing_row"}
 
 
 def install_invalid_outputs(predictor):
@@ -30,10 +30,17 @@ def install_invalid_outputs(predictor):
 
     def predict(snapshot, context, **kwargs):
         cutoff = snapshot["sdn"]["cutoff_offset_s"]
-        if cutoff not in INVALID_OUTPUTS:
+        variant = INVALID_OUTPUTS.get(cutoff)
+        if variant is None:
             return real_predict(snapshot, context, **kwargs)
+        if variant in {"offset_type", "missing_row"}:
+            rows = real_predict(snapshot, context, **kwargs)
+            if variant == "missing_row":
+                return rows[:-1]
+            rows[0]["forecast_start"] = float(rows[0]["forecast_start"])
+            return rows
         original = predictor.model
-        predictor.model = FaultOutput(INVALID_OUTPUTS[cutoff])
+        predictor.model = FaultOutput(variant)
         try:
             return real_predict(snapshot, context, **kwargs)
         finally:
@@ -75,14 +82,21 @@ def check_forecast_faults(directory):
             events = [row["detail"] for row in cur.fetchall()]
         event, = events
         reason = event["reason"]
-        expected = "RF output shape mismatch" if variant == "shape" else "missing/NaN/infinite"
+        expected = {
+            "NaN": "missing/NaN/infinite", "Inf": "missing/NaN/infinite", "shape": "RF output shape mismatch",
+            "offset_type": "Forecast offsets must be strict integers",
+            "missing_row": "Forecast must contain exactly 48 x H rows",
+        }[variant]
         require(event["status"] == "INVALID" and reason.startswith("FORECAST_INVALID:") and expected in reason,
                 f"F06 audit did not record {variant} at cutoff {cutoff}")
-        require(any(t.get("optimization_remaining_ms") is not None for c,t in ticks.items()
-                    if cutoff < c <= cutoff + 3), "Optimization did not resume after F06")
+        resumed = next((t for c, t in ticks.items() if cutoff < c <= cutoff + 3
+                        and t.get("optimization_remaining_ms") is not None), None)
+        require(resumed is not None and resumed["state_version"] == tick["state_version"],
+                "Optimization did not resume with the same routing version after F06")
         verdicts.append({"cutoff": cutoff, "variant": variant, "snapshot_id": snapshot_id,
                          "audit": event, "postgresql_forecasts": forecasts,
-                         "postgresql_decisions": decisions, "runner_status": tick["status"]})
+                         "postgresql_decisions": decisions, "runner_status": tick["status"],
+                         "routing_version": tick["state_version"], "resumed_at_cutoff": resumed["cutoff"]})
     return {"run_id": run_id, "checkout": manifest["git_commit"], "verdicts": verdicts}
 
 

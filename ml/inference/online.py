@@ -357,11 +357,14 @@ class OnlineForecastRunner:
                 rows = self.predictor.predict_batch(
                     snapshot_payload, context, method=resolved_method, clock=clock
                 )
-                batch = build_forecast_batch(
-                    run_id, snapshot_id, rows, forecast_batch_id=batch_id,
-                    method=resolved_method, snapshot=snapshot_payload,
-                    horizon_H=self.predictor.config["horizon_H"],
-                )
+                try:
+                    batch = build_forecast_batch(
+                        run_id, snapshot_id, rows, forecast_batch_id=batch_id,
+                        method=resolved_method, snapshot=snapshot_payload,
+                        horizon_H=self.predictor.config["horizon_H"],
+                    )
+                except ContractError as exc:
+                    raise ContractError(f"FORECAST_INVALID: {exc}") from exc
                 audit = dict(self.predictor.last_audit)
                 audit.update(snapshot_http_sha256=raw_sha256, forecast_batch_id=batch_id)
                 return batch, audit

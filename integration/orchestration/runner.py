@@ -20,6 +20,7 @@ from integration.orchestration.context import OracleProvider, manifest_to_run, r
 from ml.common import require, stamp, utc
 from ml.deployment import verify_deployment
 from ml.inference.online import OnlineForecastRunner
+from network.telemetry.counter_parser import MEASURED_COUNTER_STATUSES
 from optimization.config_loader import load_optimization_config
 from integration.orchestration.runtime_fault import runtimeFault
 from optimization.planner import OptimizationController
@@ -218,7 +219,9 @@ def measured_utilization(filename, run_id, fabric_links, now, max_age_s=2):
     require(len(samples) == len(fabric_links) and {r["link_id"] for r in samples} == fabric_links,
             "Incomplete/duplicate fabric telemetry")
     values = [r.get("utilization") for r in samples]
-    require(all(type(v) in (int, float) and math.isfinite(v) and v >= 0 for v in values),
+    # Older fixtures without a status still carry explicitly measured utilization.
+    require(all(row.get("counter_status", "OK") in MEASURED_COUNTER_STATUSES for row in samples)
+            and all(type(v) in (int, float) and math.isfinite(v) and v >= 0 for v in values),
             "Invalid fabric counter measurement")
     return max(values)
 

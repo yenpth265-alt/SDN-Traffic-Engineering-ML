@@ -87,7 +87,7 @@ Các case bổ sung dưới đây bảo toàn kiểm tra định lượng; chưa
 | TC-O04 | AC-O02 | J=U+λ×n_changes/F; cùng context/coeff, strict trigger >TH đủ N, J_new≤(1−h)J_old theo tolerance; test biên ±δ, B=0, no change and zero case; toy λ=.1 F2 U_new=.6 một đổi → J=.65; profile λ=.01 F48. | regression scope, individual evidence pending |
 | TC-O05 | AC-O02/O03 | timeout incumbent feasible/integer/validated before deadline only; otherwise skip/keep; reject stale state, ensure pending worker does not block health. | regression scope, individual evidence pending |
 | TC-S01X | AC-S01/S03 | real rule dump/probe cả 2 P1/P2, 0-demand probe, chiều ngược/nhóm ngoài batch giữ nguyên; verified hold-down timestamps, no false APPLIED. | NOT_RUN_LIVE |
-| TC-E01X | AC-N04/E01 | epoch reset, Δt≤0 invalid, packet duplication/reordering/late, no received_bytes → NULL; counter before shaping flagged offered load; denominator zero→N/A. | live calibration pending |
+| TC-E01X | AC-N04/E01 | epoch reset, Δt≤0 invalid, packet duplication/reordering/late, no received_bytes → NULL; counter before shaping flagged offered load; denominator zero→N/A. | Có regression định danh mẫu `RESET` là thiếu, lấy lại baseline cho mẫu sau và bỏ utilization cũ tại tick reset. Goodput là `NULL` khi thiếu byte nhận. Phần kiểm chứng native cho các điều kiện đo còn theo dõi ở [hồ sơ đóng dự án](../../../docs/reports/release-closure-2026-12-09.md#đối-chiếu-bằng-chứng-hiện-có). |
 
 ## Ca bổ sung 30/11
 

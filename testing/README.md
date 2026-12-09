@@ -1,6 +1,10 @@
 # Kiểm thử SDN Traffic Engineering
 
-## Baseline kỹ thuật 30/11/2026 — chờ sign-off
+## Trạng thái kiểm thử hiện tại
+
+H1 đã đóng phạm vi benchmark 30 lịch. H5 đã hoàn tất TC-I06, hai pilot native và 30 cặp benchmark. F01 và F03 đã có kết quả native trong phạm vi PR #67. Các mục phát hành còn mở, gồm AMD 9V45 và xác nhận theo vai trò, nằm trong [hồ sơ đóng dự án](../docs/reports/release-closure-2026-12-09.md). [Handoff H1/H5](../docs/reports/project-handoff.md)
+
+## Baseline kỹ thuật 30/11/2026 — hồ sơ tại thời điểm đóng băng
 
 Xem [hồ sơ mốc 30/11](baselines/2026_11_30/README.md), pin `main@4aca4e3`, CI 302 module + 19 Data/QA + 3 SDN PostgreSQL. Đây là phiên bản kỹ thuật mới, formal G1 pending owner và H5 scope; G2 chuẩn bị, không PASS_SYSTEM. Mốc 28/11 dưới đây được giữ nguyên để truy vết. Không thay fixture/runtime hoặc source producer bằng các bản sao QA.
 
@@ -37,4 +41,4 @@ Hướng dẫn tái hiện: [workflow PostgreSQL CI](../.github/workflows/postgr
 
 ### Bổ sung bằng chứng 30/11
 
-TC-M05 đã PASS local (1/1, 22.40s); [CI nguồn](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/46281652583) không thay đổi. [Evidence TC-M05](baselines/2026_11_30/evidence/tc_m05_local_20261130.log). TC-I06 PostgreSQL chưa chạy; formal gate vẫn PENDING.
+TC-M05 đã PASS local (1/1, 22.40s); [CI nguồn](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/46281652583) không thay đổi. [Evidence TC-M05](baselines/2026_11_30/evidence/tc_m05_local_20261130.log). Kết quả TC-I06 được bổ sung sau đó trong [CI PostgreSQL](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48249255468).

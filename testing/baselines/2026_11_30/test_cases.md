@@ -45,9 +45,9 @@
 ## Fault pilot trên môi trường kiểm thử riêng
 | Fault | Owner / case | Expected behavior |
 |---|---|---|
-| F01 | Data/SDN TC-I02 | missing history → INCOMPLETE/null; block forecast |
+| F01 | Data/SDN TC-I02 | missing history → INCOMPLETE/null; block forecast. **2/2 pilot native đạt trên `78c8505`** với một quan sát đến sau hạn đọc. Runner ghi `SKIPPED_INCOMPLETE_HISTORY`, PostgreSQL có 0 Snapshot/Forecast/Decision ở tick đích. [Hồ sơ F01](../../../docs/reports/release-closure-2026-12-09.md#f01-và-f03-trên-lab-native) |
 | F02 | Data TC-D01 | invalid negative/type/unit inconsistency → reject/invalid; no silent scale correction |
-| F03 | Network/Data/SDN TC-I05 | stale sample/release → STALE; block optimization, audit |
+| F03 | Network/Data/SDN TC-I05 | stale sample/release → STALE; block optimization, audit. **2/2 pilot native đạt trên `78c8505`** khi mô phỏng ngưỡng stale ở một tick. PostgreSQL lưu `STALE / DATA_STALE`, Runner ghi `SKIPPED_INVALID_SNAPSHOT`, 0 Forecast/Decision ở tick đích. [Hồ sơ F03](../../../docs/reports/release-closure-2026-12-09.md#f01-và-f03-trên-lab-native) |
 | F04 | ML/Runner TC-M03/R02 | insufficient L, no padding → skip audit |
 | F05 | ML TC-M03 | inference timeout/error → skip with reason, keep method |
 | F06 | ML TC-M02 | invalid numeric/shape → reject, finite >capacity not automatically invalid |

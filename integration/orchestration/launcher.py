@@ -1,6 +1,6 @@
 """Native single-lab Runner launcher; validate/prepare by default, explicit approved execution only."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 import hashlib
 import ipaddress
@@ -138,13 +138,15 @@ def verify_database(plan):
         cur.execute("SELECT topology_hash FROM public.topologies WHERE topology_id=%s", (plan["topology_hash"],))
         row = cur.fetchone()
         require(row and row["topology_hash"] == plan["topology_hash"], "Topology not loaded")
-        cur.execute("""SELECT s.topology_id,s.scenario_id,s.seed,s.file_hash,a.split
+        cur.execute("""SELECT s.topology_id,s.scenario_id,s.seed,s.file_hash,s.seed_family,a.split
                        FROM public.schedules s JOIN public.split_assignments a
                        USING(split_manifest_id,seed_family) WHERE s.schedule_id=%s""", (plan["schedule_id"],))
         row = cur.fetchone()
         require(row and row["topology_id"] == plan["topology_hash"] and row["scenario_id"] == plan["scenario_id"]
                 and row["seed"] == plan["seed"] and row["file_hash"] == plan["schedule_sha256"]
                 and row["split"] == plan["split"], "Loaded schedule identity/hash differs")
+        if plan.get("study") == "d04-v1":
+            require(row["seed_family"] == plan["parent_family_id"], "Loaded D-04 family differs")
         cur.execute("SELECT 1 FROM public.runs WHERE run_id=%s", (plan["run_id"],))
         require(cur.fetchone() is None, "Run already exists; use recovery, not fresh launcher")
 
@@ -220,6 +222,10 @@ def execute(args, plan, profile, delivery):
     evidence["origins"] = {k: manifest[k] for k in ("run_started_at_utc", "traffic_started_at_utc", "measurement_started_at_utc")}
     run = manifest_to_run(manifest, topology, selected, git_commit=plan["git_commit"], config_version=plan["config_version"])
     runner, runner_state = build_runner(run, profile, topology)
+    restart_probe = os.environ.get("PILOT_RESTART_PENDING") == "enabled"
+    if restart_probe:
+        require(plan["profile"] == "H1" and plan["mode"] == "live" and run["run_id"].startswith("ci-restart-"),
+                "Restart probe requires an isolated H1 native pilot")
     if getattr(runner, "runtime_fault", None):
         evidence["runtime_fault"] = runner.runtime_fault
     input_fault = os.environ.get("PILOT_INPUT_FAULT", "")
@@ -251,7 +257,8 @@ def execute(args, plan, profile, delivery):
             return False
 
     try:
-        with exclusive_run(runner_state / "runner.lock"), exclusive_run("/run/lock/sdn-te-native-lab.lock"), private_bridge(bridge, data_ip, subnet):
+        runner_lock = nullcontext() if restart_probe else exclusive_run(runner_state / "runner.lock")
+        with runner_lock, exclusive_run("/run/lock/sdn-te-native-lab.lock"), private_bridge(bridge, data_ip, subnet):
             try:
                 evidence["last_stage"] = "data_api_start"
                 data_env = child_env("SDN_DATABASE_URL", "SDN_RUNNER_KEY", "SDN_READER_KEY", "SDN_ML_KEY",
@@ -342,6 +349,13 @@ def execute(args, plan, profile, delivery):
                 runner.before_drain = correlate
                 runner.after_drain = read_back
                 evidence["last_stage"] = "closed_loop"
+                if restart_probe:
+                    from testing.scripts.native_pending_restart import exercise
+                    exercise(runner, runner_state, manifest_path, directory, check, correlate)
+                    ack_count(runner_http("PATCH", run_path + "/status", {"status": "failed"}), "updated", {1})
+                    require(runner_http("GET", run_path)["status"] == "failed", "Interrupted lab status missing")
+                    evidence.update(last_stage="restart_probe_completed", run_status="failed")
+                    return {"run_id": run["run_id"], "status": "ok", "scope": "restart_probe_only"}
                 result = runner.execute()
                 evidence["run_status"] = result["status"]
                 require(runner_http("GET", run_path)["status"] == result["status"], "Terminal status read-back failed")

@@ -2,6 +2,8 @@
 
 Ngày 09/12/2026, Runner/QA Thanh Nguyen Duc chốt **G6 đạt trong phạm vi 30 lịch benchmark H1 đã chạy**. Báo cáo G6 được merge vào main tại commit 9c59af84747785b4830d9e137c647bd23348e6d1. Phạm vi nghiệm thu toàn hệ thống vẫn theo tiêu chí PASS_SYSTEM của hồ sơ QA. [PR #59](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/pull/59) · [Sổ quyết định QA](../../testing/baselines/2026_11_30/decision_log.md)
 
+Runner/QA chốt **đóng dự án trong phạm vi 30 lịch H1 đã chạy** ngày 09/12/2026. [Quyết định đóng dự án](../../testing/baselines/2026_11_30/decision_log.md#quyết-định-đóng-dự-án-h1--09122026)
+
 ## Bằng chứng nghiệm thu
 
 | Mốc | Phạm vi đã kiểm | Nguồn |

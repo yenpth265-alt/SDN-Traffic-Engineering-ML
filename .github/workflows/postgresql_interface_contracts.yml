@@ -64,7 +64,7 @@ jobs:
       - name: Run PostgreSQL contract tests
         run: |
           python -m unittest -v data.ingestion.test_management_api \
-            data.ingestion.test_online_ingestion testing.scripts.test_postgresql_contracts
+            data.ingestion.test_online_ingestion testing.scripts.test_postgresql_contracts testing.scripts.test_postgresql_h5_i06
       - name: Verify SDN v1.4 fixtures
         if: ${{ !cancelled() }}
         run: python sdn/fixtures/data_v14_v10/verify_v10_fixtures.py --verify

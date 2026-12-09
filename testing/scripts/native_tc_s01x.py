@@ -10,12 +10,17 @@ import sys
 import time
 import traceback
 
-from sdn.apps.ryu_s0_app import RyuS0App, _hub
 from sdn.controller.state_manager import format_utc_timestamp, parse_utc_timestamp
 from sdn.flow_management.switch_driver import ForwardingCheckResult
 from sdn.monitoring.snapshot_creator import MockReleasedDemandProvider, SnapshotCreator, SnapshotCreatorConfig
 from sdn.schemas.apply_models import ApplyFlowChange, ApplyRequest
 from sdn.schemas.snapshot_models import OriginRefs
+
+if __name__ != "__main__":
+    from sdn.apps.ryu_s0_app import RyuS0App, _hub
+else:
+    # Mininet uses the OS Python; the controller runs separately in the OS-Ken venv.
+    RyuS0App = object
 
 
 TOPOLOGY = Path("configs/network/topology_bundle.json")

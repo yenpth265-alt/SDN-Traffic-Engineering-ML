@@ -1,0 +1,30 @@
+{
+  "checkout": "6fc727af4f096851482134a2804bfa0020745684",
+  "scope": "launcher CLI with synthetic schedule fixture, before lab startup",
+  "cases": [
+    {
+      "case": "valid_configuration",
+      "exit_code": 0,
+      "result": "configuration valid",
+      "created_run_state": false
+    },
+    {
+      "case": "missing_network_key",
+      "exit_code": 1,
+      "result": "DATA_API_KEY missing or invalid",
+      "created_run_state": false
+    },
+    {
+      "case": "missing_release_url",
+      "exit_code": 1,
+      "result": "URL required",
+      "created_run_state": false
+    },
+    {
+      "case": "missing_telemetry_url",
+      "exit_code": 1,
+      "result": "URL required",
+      "created_run_state": false
+    }
+  ]
+}

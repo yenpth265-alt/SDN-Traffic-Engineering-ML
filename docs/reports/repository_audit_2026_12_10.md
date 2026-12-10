@@ -65,4 +65,18 @@ Git nhận diện rename khi đối chiếu nội dung giữa commit. Kiểm tra
 - Bốn fixture SDN v1.4 pass với Pydantic thật. Lệnh lập kế hoạch benchmark sinh 150 lượt tuần tự.
 - Cả năm workflow qua actionlint và 28 bước shell qua kiểm tra cú pháp Bash. Ruff không còn lỗi tên chưa định nghĩa, khai báo trùng hoặc biến dùng trước khi gán trong phạm vi mã được quét.
 - 346 blob evidence và log đã đối chiếu với mốc `2f25b56`. Các đích liên kết nội bộ trong README tồn tại.
-- GitHub Actions cho SHA refactor và các gate Linux/Mininet/OVS native chưa được chạy trong đợt này.
+
+## CI và bốn gate native sau PR #77
+
+CI PostgreSQL trên `main@d4eec47be96eff4bb04fa7de4571839a0ab30b1e` đạt **478 ca hồi quy và 24 ca hợp đồng PostgreSQL**, không có ca PostgreSQL bị bỏ qua. TC-I06 đọc lại 240 hàng H5 `READY`. [CI trên main](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48609798871)
+
+Bốn gate native dưới đây đạt trên `de603d8aa80243ffc30cc19b371d4212b30573c5`, có cùng cây mã với merge commit `d4eec47`. [PR #77](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/pull/77)
+
+| Gate | Kết quả |
+|---|---|
+| S0 OVS calibration | Đạt hiệu chuẩn OVS. [Run S0](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48599339680) |
+| TC-S01X native OVS | `PASS_LIVE_OVS`. [Run TC-S01X](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48599349512) |
+| H1/M3 native pilot | Cả hai pilot đạt trên Xeon 6975P-C. Ngân sách nhỏ nhất khi vào Optimization là 630,238 ms và 566,629 ms, so với ngưỡng 400 ms. [Run pilot](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48599367730/attempts/6) |
+| G5 native benchmark block | Cả năm phương pháp M0–M4 hợp lệ trong một khối trên cùng máy Xeon đủ chuẩn. [Run G5](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48599359948) |
+
+Quyết định `PASS_SYSTEM` áp dụng cho release `bf6f98c`, phạm vi H1 mặc định trên Intel Xeon 6975P-C với ngưỡng 400 ms. [Quyết định ký release](pass-system-readiness-2026-12-10.md#quyết-định-ký-release)

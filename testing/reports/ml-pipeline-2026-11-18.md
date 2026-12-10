@@ -67,17 +67,21 @@ Model RF khoảng 4,78 MB (4.780.177 bytes), được nạp lại thành công:
 ## 5. Mở những file nào trước?
 
 1. **[Hướng dẫn ML](../../ml/docs/HUONG_DAN_ML.md)**: có sơ đồ offline/online, ví dụ L/H/W/epsilon và bảng giải thích toàn bộ file mã nguồn/đầu ra.
-2. **[Báo cáo kết quả pilot](../../ml/artifacts/network-2026-11-18/evaluation/REPORT.md)**: cấu hình, bảng metric, từng scenario/horizon và cách đọc artifact.
+2. **[Tạo lại artifact ML](#tạo-lại-artifact-ml)** để xem báo cáo đánh giá, bảng chỉ số và kết quả theo scenario/horizon.
 3. **[README chạy lệnh](../../ml/README.md)**: cài môi trường, chạy schedule/Data export, demo và predict.
 4. **[Hợp đồng Data/Runner](../../ml/docs/DATA_CONTRACT.md)**: định dạng input/output để nối các role.
 
 Model dùng được ở `ml/artifacts/network-2026-11-18/model/`. Payload thử nằm ở `smoke/rf_rows.json`, `smoke/persistence_rows.json`, `smoke/moving_average_rows.json`; snapshot ở đó là fixture, không dùng cho tick online thật. `ml/artifacts/` bị ignore trong Git: khi bàn giao model cần gửi thư mục model qua kênh artifact đã thống nhất, không chỉ gửi source code.
 
-Để chạy lại một lượt tương đương vào thư mục mới:
+### Tạo lại artifact ML
+
+Từ gốc repo, cài môi trường Python theo [README của ML](../../ml/README.md) rồi chạy pipeline offline với ZIP lịch và cấu hình pilot hiện có trong repo. Chọn thư mục trống hoặc đường dẫn mới cho `--out`.
 
 ```powershell
-python -m ml from-schedule --schedule "network/traffic_schedules/demand_plan (2).zip" --warmup-seconds 60 --measurement-seconds 360 --config configs/ml/pilot.yaml --out ml/artifacts/network-rerun
+python -m ml from-schedule --schedule "network/traffic_schedules/demand_plan.zip" --warmup-seconds 60 --measurement-seconds 360 --config configs/ml/pilot.yaml --out ml/artifacts/network-rerun
 ```
+
+Mở `ml/artifacts/network-rerun/evaluation/REPORT.md` sau khi lệnh hoàn tất. Model của lượt chạy nằm trong `ml/artifacts/network-rerun/model/`. Đây là đầu ra mới theo dữ liệu và cấu hình ở checkout đang dùng. Các số liệu phía trên thuộc lượt chạy lịch sử ngày 18/11.
 
 ## 6. Luồng hoạt động tóm tắt
 

@@ -2,3 +2,4 @@
 # Preserve their exact bytes across Windows and Linux checkouts.
 ml/saved_models/**/model.joblib -text
 ml/saved_models/**/ml_config.json -text whitespace=cr-at-eol
+network/traffic_schedules/d04-v1/provenance.json -text

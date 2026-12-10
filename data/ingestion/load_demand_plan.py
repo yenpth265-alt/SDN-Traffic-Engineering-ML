@@ -11,9 +11,10 @@ def main():
         if missing:
             raise ValueError(f"Chạy load_links_flows.py trước. Thiếu flow group: {sorted(missing)}")
 
-        cursor.execute("""
+        family_column = "parent_family_id text, " if delivery["includes_family_column"] else ""
+        cursor.execute(f"""
             CREATE TEMP TABLE demand_stage (
-                schedule_id text, scenario_id text, seed bigint, split text, traffic_offset_s integer,
+                schedule_id text, scenario_id text, seed bigint, split text, {family_column}traffic_offset_s integer,
                 flow_group_id text, requested_mbps double precision, pre_clip_mbps double precision
             ) ON COMMIT DROP
         """)

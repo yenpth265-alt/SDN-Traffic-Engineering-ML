@@ -61,7 +61,7 @@ def validate_topology(bundle):
     return flows
 
 
-def prepare_delivery(root, output):
+def prepare_delivery(root, output, *, d04=False):
     bundle = json.loads((root / "configs/network/topology_bundle.json").read_bytes())
     flows = validate_topology(bundle)
     indexes = {fg: i for i, fg in enumerate(flows)}
@@ -77,6 +77,12 @@ def prepare_delivery(root, output):
     bins = warmup + measured
 
     folder = root / "network/traffic_schedules"
+    registry = {}
+    if d04:
+        folder /= "d04-v1"
+        provenance = json.loads((folder / "provenance.json").read_bytes())
+        registry = unique(provenance["schedules"], lambda row: row["schedule_id"])
+        require(len(registry) == 120, "Incomplete D-04 schedule registry")
     archive = folder / "demand_plan.zip"
     output.mkdir(parents=True, exist_ok=True)
     temporary = output / "demand_stage.csv.part"
@@ -89,14 +95,19 @@ def prepare_delivery(root, output):
     with temporary.open("rb") as raw:
         for chunk in iter(lambda: raw.read(1024 * 1024), b""):
             digest.update(chunk)
-    require(digest.hexdigest() == CSV_SHA256, "CSV hash differs from current Network delivery")
+    expected_hash = provenance["catalog_csv_sha256"] if d04 else CSV_SHA256
+    require(digest.hexdigest() == expected_hash, "CSV hash differs from pinned Network delivery")
+    families, family_splits = {}, {}
     with temporary.open(encoding="utf-8-sig", newline="") as source:
         reader = csv.reader(source)
-        require(next(reader) == HEADER, "Unexpected CSV header")
+        header = HEADER[:4] + ["parent_family_id"] + HEADER[4:] if d04 else HEADER
+        require(next(reader) == header, "Unexpected CSV header")
         for line, row in enumerate(reader, 2):
+            family = row.pop(4) if d04 else None
             sid, scenario, seed_text, split, offset, fg, req, pre = row
             seed, pos = int(seed_text), int(offset)
-            require(scenario in SCENARIOS and seed in allocation and sid == f"{scenario}_seed{seed:02d}",
+            prefix = "D04v1_" if d04 else ""
+            require(scenario in SCENARIOS and seed in allocation and sid == f"{prefix}{scenario}_seed{seed:02d}",
                     f"Line {line}: unexpected schedule metadata")
             expected_split = allocation[seed]
             require(split == expected_split, f"Line {line}: unexpected source split")
@@ -106,21 +117,30 @@ def prepare_delivery(root, output):
                     f"Line {line}: invalid Mbps")
             if sid not in seen:
                 metadata[sid] = (scenario, seed, split)
+                families[sid] = family if d04 else str(seed)
                 seen[sid] = bytearray(bins * len(flows))
             require(metadata[sid] == (scenario, seed, split), f"Line {line}: inconsistent metadata")
+            if d04:
+                require(family and families[sid] == family == registry[sid]["parent_family_id"] and
+                        family_splits.setdefault(family, split) == split and registry[sid]["split"] == split,
+                        f"Line {line}: invalid D-04 family or cross-split family")
             i = pos * len(flows) + indexes[fg]
             require(not seen[sid][i], f"Line {line}: duplicate schedule/flow/bin")
             seen[sid][i] = 1
     require(len(seen) == 120 and all(all(mask) for mask in seen.values()), "Missing schedules or bins")
+    if d04:
+        require(len(family_splits) == 20 and set(seen) == set(registry), "D-04 family registry differs from CSV")
 
     demand_file = temporary.replace(output / "demand_stage.csv")
     return {
         "topology_id": bundle["topology_hash"],
-        "manifest_id": hashlib.sha256(json.dumps(allocation, sort_keys=True).encode()).hexdigest(),
+        "manifest_id": hashlib.sha256(json.dumps(family_splits if d04 else allocation, sort_keys=True).encode()).hexdigest(),
         "file_hash": digest.hexdigest(),
         "warmup": warmup,
         "measurement": measured,
         "metadata": metadata,
+        "families": families,
+        "includes_family_column": d04,
         "flow_ids": set(flows),
         "demand_file": demand_file,
     }

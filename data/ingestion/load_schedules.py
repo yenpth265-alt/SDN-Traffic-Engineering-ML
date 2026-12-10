@@ -1,5 +1,6 @@
 import argparse
 import getpass
+import os
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 @contextmanager
 def staged_delivery():
     with TemporaryDirectory(prefix="sdn-network-") as directory:
-        yield prepare_delivery(ROOT, Path(directory))
+        yield prepare_delivery(ROOT, Path(directory), d04=os.environ.get("QA_SCHEDULE_CATALOG") == "d04-v1")
 
 
 @contextmanager
@@ -42,7 +43,7 @@ def database_cursor():
 def schedule_rows(delivery):
     return [
         (schedule_id, delivery["topology_id"], scenario, seed, delivery["manifest_id"],
-         str(seed), delivery["file_hash"], -delivery["warmup"], delivery["measurement"])
+         delivery["families"][schedule_id], delivery["file_hash"], -delivery["warmup"], delivery["measurement"])
         for schedule_id, (scenario, seed, _) in sorted(delivery["metadata"].items())
     ]
 
@@ -72,8 +73,8 @@ def main():
         )
         if cursor.fetchone() is None:
             raise ValueError("Chạy load_topology.py để nạp đúng topology trước.")
-        assignments = sorted({(delivery["manifest_id"], str(seed), split)
-                              for _, seed, split in delivery["metadata"].values()})
+        assignments = sorted({(delivery["manifest_id"], delivery["families"][sid], split)
+                              for sid, (_, _, split) in delivery["metadata"].items()})
         execute_values(cursor, """
             INSERT INTO public.split_assignments (split_manifest_id, seed_family, split)
             VALUES %s ON CONFLICT (split_manifest_id, seed_family) DO NOTHING

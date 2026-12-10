@@ -1,0 +1,72 @@
+{
+  "common_sample_ids_sha256": "d87233b5926fe528df3dd6950c7d79c9e66a85cf68c9a6e169031fa10ee7a6f6",
+  "trials": [
+    {
+      "lookback_L": 30,
+      "horizon_H": 1,
+      "epsilon": 0.0,
+      "rf_params": {
+        "n_estimators": 150,
+        "max_depth": 24,
+        "min_samples_leaf": 4
+      },
+      "validation_mae_mbps": 0.00827712657778367
+    }
+  ],
+  "moving_average_trials": [
+    {
+      "W": 5,
+      "mae": 0.010803750964506177
+    }
+  ],
+  "selected_comparison": {
+    "rf": {
+      "samples": 103680,
+      "horizon": 1,
+      "pooled_mae_mbps": 0.00827712657778367,
+      "pooled_rmse_mbps": 0.07080029748874798,
+      "per_step_mae_mbps": [
+        0.00827712657778367
+      ],
+      "per_step_rmse_mbps": [
+        0.07080029748874798
+      ],
+      "mean_h_mae_mbps": 0.00827712657778367,
+      "mean_h_rmse_mbps": 0.07080029748874798,
+      "bias_mbps": -2.3182350910110762e-05,
+      "underprediction_fraction": 0.37375578703703705
+    },
+    "persistence": {
+      "samples": 103680,
+      "horizon": 1,
+      "pooled_mae_mbps": 0.0058423553240740745,
+      "pooled_rmse_mbps": 0.0698353129581073,
+      "per_step_mae_mbps": [
+        0.0058423553240740745
+      ],
+      "per_step_rmse_mbps": [
+        0.0698353129581073
+      ],
+      "mean_h_mae_mbps": 0.0058423553240740745,
+      "mean_h_rmse_mbps": 0.0698353129581073,
+      "bias_mbps": -0.0003208796296296298,
+      "underprediction_fraction": 0.3117573302469136
+    },
+    "moving_average": {
+      "samples": 103680,
+      "horizon": 1,
+      "pooled_mae_mbps": 0.010803750964506177,
+      "pooled_rmse_mbps": 0.07770738055386012,
+      "per_step_mae_mbps": [
+        0.010803750964506177
+      ],
+      "per_step_rmse_mbps": [
+        0.07770738055386012
+      ],
+      "mean_h_mae_mbps": 0.010803750964506177,
+      "mean_h_rmse_mbps": 0.07770738055386012,
+      "bias_mbps": -0.0006775727237654324,
+      "underprediction_fraction": 0.3471257716049383
+    }
+  }
+}

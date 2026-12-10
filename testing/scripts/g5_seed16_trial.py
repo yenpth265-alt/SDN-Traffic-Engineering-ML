@@ -101,24 +101,29 @@ def collect_method(run_dir, destination, env):
         (destination / path.name).write_text(redact(path.read_text(errors="replace"), env), encoding="utf-8")
 
 
-def benchmark_method(method, topology, env):
-    run_id = f"ci-g5-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}-{method.lower()}"
-    destination = OUT / method
+def benchmark_method(method, topology, env, *, profile="H1", schedule_id=SCHEDULE_ID, seed=16,
+                     catalog_sha=CATALOG_SHA, study=None, block=None, family=None):
+    prefix = "ci-g5" if study is None else f"ci-d04-b{block:02d}-{profile.lower()}"
+    run_id = f"{prefix}-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}-{method.lower()}"
+    destination = OUT / (method if profile == "H1" else f"{method}-{profile}")
     destination.mkdir(exist_ok=False)
     plan = create_plan(
-        ROOT, profile="H1", method_id=method, run_id=run_id, schedule_file=SCHEDULE,
-        schedule_id=SCHEDULE_ID, seed=16, execution_mode="integration",
+        ROOT, profile=profile, method_id=method, run_id=run_id, schedule_file=SCHEDULE,
+        schedule_id=schedule_id, seed=seed, execution_mode="integration", study=study,
         data_mode="oracle" if method == "M4" else "benchmark",
         data_base_url=env["DATA_URL"], sdn_base_url=env["SDN_URL"],
         release_url=env["DATA_URL"] + "/v1/network/demand", telemetry_url=env["DATA_URL"] + "/v1/sdn/links",
     )
-    require(plan["git_commit"] == env["GITHUB_SHA"] and plan["schedule_sha256"] == CATALOG_SHA
+    require(plan["git_commit"] == env["GITHUB_SHA"] and plan["schedule_sha256"] == catalog_sha
             and plan["calibration_version"] == CALIBRATION and plan["split"] == "test", "G5 plan binding mismatch")
+    if study:
+        require(family == plan["parent_family_id"], "D-04 benchmark family binding mismatch")
     validate_plan(ROOT, plan)
     verify_database(plan)
     approval = {k: plan[k] for k in ("git_commit", "run_id", "config_hash", "profile", "method_id", "schedule_id")}
-    approval.update(gate="G5_TRIAL_AUTHORIZED",
-                    approval_ref="Runner/QA approval on 2026-12-09 for one S1_seed16 trial block; M0–M4, one each.")
+    approval_ref = ("Runner/QA authorized the replacement D-04 benchmark on 2026-12-10" if study else
+                    "Runner/QA approval on 2026-12-09 for one S1_seed16 trial block; M0–M4, one each.")
+    approval.update(gate="G5_TRIAL_AUTHORIZED", approval_ref=approval_ref)
     approved(plan, approval)
     run_dir = ROOT / "experiments/runs" / run_id
     write_new(run_dir / "qa_approval.json", approval)
@@ -158,6 +163,12 @@ def benchmark_method(method, topology, env):
                     "M4 did not use the isolated oracle")
         else:
             require(control["ready_forecasts"] > 0, f"{method} produced no READY forecast")
+        if profile == "H5":
+            with read_cursor() as cur:
+                cur.execute("""SELECT count(*) FROM public.ready_forecast_batches
+                               WHERE run_id=%s AND actual_rows=240""", (run_id,))
+                require(next(iter(cur.fetchone().values())) == control["ready_forecasts"],
+                        "H5 forecast read-back is not 240 rows per READY batch")
 
     result = recompute(destination, topology, packet_deadline_s=DEADLINE)
     write_new(destination / "validation.json", result)

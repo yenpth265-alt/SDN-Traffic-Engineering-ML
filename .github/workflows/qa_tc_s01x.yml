@@ -1,0 +1,44 @@
+name: QA TC-S01X native OVS
+
+on:
+  push:
+    branches: [qa/native-tc-s01x]
+    paths:
+      - .github/workflows/qa_tc_s01x.yml
+      - testing/scripts/native_tc_s01x.py
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install native SDN lab
+        run: |
+          mkdir -p s01x-evidence
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          lscpu > s01x-evidence/host.txt
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends mininet openvswitch-switch python3-yaml iproute2 iputils-ping
+          sudo modprobe openvswitch
+          sudo systemctl start openvswitch-switch
+          python -m venv .venv-sdn
+          .venv-sdn/bin/python -m pip install --disable-pip-version-check -q -r sdn/requirements-osken.txt
+      - name: Verify both paths and isolated flows using native OVS
+        run: |
+          export PYTHONPATH="$PWD"
+          sudo --preserve-env=PYTHONPATH,GITHUB_RUN_ID /usr/bin/python3 -u -m testing.scripts.native_tc_s01x s01x-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tc-s01x-native-ovs-attempt-${{ github.run_attempt }}
+          path: s01x-evidence/
+          if-no-files-found: error

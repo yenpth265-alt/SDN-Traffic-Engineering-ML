@@ -1,0 +1,10 @@
+{
+  "H1": {
+    "model_sha256": "79457261249b7c514b9f3e1ee813a396d35a052692ad262a849f8d0fa9c7aeff",
+    "ml_config_sha256": "27a1e1076203b06b3ce4fbbf6eeb9df3d2526a62315b5479d43e3c6c1ea96887"
+  },
+  "H5": {
+    "model_sha256": "6497dc8696d714f81a6d404d8102965d5af6fb110933c69e1539cd52a25c8d79",
+    "ml_config_sha256": "7b479afe521483de9a187ca769a08016cfcac668c06deea289b26a4f0db7fd22"
+  }
+}

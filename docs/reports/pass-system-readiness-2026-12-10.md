@@ -1,6 +1,10 @@
 # Rà soát điều kiện PASS_SYSTEM · 10/12/2026
 
-**Verdict hiện tại · Chưa đủ điều kiện `PASS_SYSTEM`.** Ứng viên kỹ thuật được đối chiếu là `6fc727af4f096851482134a2804bfa0020745684`. Phạm vi đang rà là H1 với ngưỡng còn lại 400 ms trên Xeon 6975P-C. H5 giữ phạm vi thực nghiệm D-08. Biên bản đóng đề tài ghi các giới hạn của bàn giao. Kế hoạch nghiệm thu vẫn yêu cầu mọi ca bắt buộc đạt mức bằng chứng phù hợp, không còn blocker/major trong phạm vi và có phê duyệt theo vai trò trên ứng viên. [Tiêu chí](../../testing/baselines/2026_11_30/acceptance_criteria.md) · [Kế hoạch kiểm thử](../../testing/baselines/2026_11_30/test_plan.md) · [Quyết định đóng đề tài](project-closeout-2026-12-10.md)
+**Trạng thái · `PASS_SYSTEM` chờ phê duyệt release.**
+
+## Đợt rà ban đầu
+
+Ứng viên kỹ thuật được đối chiếu là `6fc727af4f096851482134a2804bfa0020745684`. Phạm vi đang rà là H1 với ngưỡng còn lại 400 ms trên Xeon 6975P-C. H5 giữ phạm vi thực nghiệm D-08. Biên bản đóng đề tài ghi các giới hạn của bàn giao. Kế hoạch nghiệm thu vẫn yêu cầu mọi ca bắt buộc đạt mức bằng chứng phù hợp, không còn blocker/major trong phạm vi và có phê duyệt theo vai trò trên ứng viên. [Tiêu chí](../../testing/baselines/2026_11_30/acceptance_criteria.md) · [Kế hoạch kiểm thử](../../testing/baselines/2026_11_30/test_plan.md) · [Quyết định đóng đề tài](project-closeout-2026-12-10.md)
 
 ## Đối chiếu G1–G6
 
@@ -64,4 +68,19 @@ Hồ sơ SDN standalone có counter OVS và traffic chạy thật khi đổi `0x
 | Danh sách live bắt buộc · G2/G4 | Có bằng chứng hợp đồng, regression và native trong các phạm vi ghi ở trên. | Chốt theo từng ca mức bằng chứng yêu cầu và mức kế thừa được phép trên release. Các nhánh bắt buộc ở mức native còn thiếu trace phải chạy đúng ca rồi ghi expected/actual. Kế hoạch hiện hành quy định waiver không được tính là ca đạt. |
 | Sổ lỗi và phê duyệt release · G1–G6 | Đợt rà xác định D-04 và mức bằng chứng native là việc cần giải quyết. Kết quả timing AMD là giới hạn phần cứng đã ghi. [Checklist](../../testing/baselines/2026_11_30/readiness_checklist.md) | Đối chiếu tất cả ca bắt buộc với kết quả, ghi fix/retest cho các phát hiện trong phạm vi và xác nhận zero blocker/major. Chủ đề tài chốt cách ghi phê duyệt theo vai trò. Nếu quy tắc release thay đổi sang một đầu mối ký, ghi rõ quy tắc đó cùng SHA, profile, hash, UTC và quyết định cuối. [Hồ sơ ký của baseline 30/11](../../testing/baselines/2026_11_30/signoff_records.json) |
 
-Phần phê duyệt ứng viên cần ghi họ tên và vai trò người ký, SHA, profile, CPU, hash model/config và hiệu chuẩn, giờ UTC, verdict, liên kết bằng chứng và tình trạng blocker/major. Theo checklist hiện hành, các vai trò xác nhận gồm Network, Data, ML, G0, SDN, Runner và QA. Báo cáo này ghi tình trạng và căn cứ cho quyết định sắp tới.
+## Chỉ đạo xử lý sau rà soát · 10/12/2026
+
+Runner/QA Thanh Nguyen Duc (`ndtchumoa`) xác nhận là đầu mối duy nhất ký release. Quyết định ký cuối cần ghi SHA, profile, CPU, hash model/config và hiệu chuẩn, giờ UTC, verdict, liên kết bằng chứng và tình trạng blocker/major.
+
+- D-04 dùng bộ lịch mới có họ truy xuất được nếu nguồn cũ vẫn thiếu. Huấn luyện lại H1 và H5, rồi chạy lại 30 khối H1 M0–M4 và 30 lượt M3-H5 trên bộ test mới, ghép cặp theo lịch và phân tích theo họ. Kết quả cũ vẫn là bằng chứng lịch sử của bộ lịch cũ.
+- Chạy live TC-S01X và restart Runner khi Apply journal đang pending. F03 và F08 kế thừa bằng chứng hiện có trong phạm vi đã ghi. Hai nhánh F03 ngưỡng thật và F08 incumbent đã có bằng chứng ở mức PostgreSQL hoặc regression tương ứng.
+- Phạm vi timing tiếp tục dùng H1 trên Xeon 6975P-C và ngưỡng 400 ms. Phê duyệt cuối chờ đối chiếu các lượt bổ sung và kết quả benchmark mới.
+
+Tiến độ triển khai ghi tại [bộ lịch thay thế D-04](d04-replacement-2026-12-10.md) và [bằng chứng TC-S01X/restart](native-acceptance-2026-12-10.md).
+
+## Hồ sơ trình ký
+
+- **D-04, G3/G5/G6.** Bộ thay thế có đủ 120 ánh xạ cho 20 họ, với 0 họ xuất hiện ở nhiều split. Đã huấn luyện lại cả hai model và hoàn thành 30 khối H1 M0–M4 cùng 30 cặp M3 theo horizon. Phân tích dùng năm họ test làm đơn vị tái mẫu. H5 tiếp tục ở phạm vi thực nghiệm D-08. [D-04 và kết quả benchmark](d04-replacement-2026-12-10.md)
+- **G2/G4.** TC-S01X đạt `PASS_LIVE_OVS`, với trace P1 → P2 → P1 và các flow ngoài batch giữ nguyên. Restart Runner khi journal còn pending đạt `PASS_LIVE`, với đúng một batch đã áp dụng, đúng phiên bản và 0 pending sau drain. F03 và F08 dùng lại mức bằng chứng đã duyệt. [Hồ sơ native bổ sung](native-acceptance-2026-12-10.md) · [F03/F08 và phạm vi kế thừa](release-closure-2026-12-09.md)
+- **Phạm vi timing.** Bằng chứng 400 ms thuộc profile H1 mặc định trên Xeon 6975P-C, với hiệu chuẩn `s0-48121157660`. Hai model D-04 dùng profile benchmark riêng. Việc đưa model H1 D-04 thành mặc định sẽ cần xác minh lại gate 400 ms trên profile đó. AMD 9V45 tiếp tục ngoài phạm vi timing đã xác minh. [Hồi quy native H1 mặc định](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48361870034) · [Deployment H1 mặc định và hash](../../ml/saved_models/offline-L30-H1/deployment.yaml)
+- **Quyết định release.** Thanh Nguyen Duc (`ndtchumoa`) duyệt phạm vi và mức kế thừa bằng chứng, xác nhận trạng thái blocker/major, rồi ghi SHA release, hash cấu hình/model đã dùng, hiệu chuẩn, thời điểm UTC và verdict. SHA của các lượt benchmark và native được ghi tại từng hồ sơ. [PR hồ sơ](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/pull/73) · [Tiêu chí release](../../testing/baselines/2026_11_30/acceptance_criteria.md)

@@ -164,3 +164,15 @@ D-04 dùng 30 lịch thuộc 5 họ test trên Xeon 6975P-C. Các số dưới �
 MAE dự báo của Random Forest trên test D-04 là **0,007411 Mbps** cho H1 và **0,011621 Mbps** cho H5. MAE của Persistence lần lượt là **0,004776** và **0,009850 Mbps**. Hồ sơ G6 dùng tập lịch lịch sử riêng. Runner/QA ký `PASS_SYSTEM` cho SHA `bf6f98c` trong phạm vi H1 mặc định trên Xeon 6975P-C. [D-04](docs/reports/d04-replacement-2026-12-10.md) · [G6](docs/reports/g6-final-analysis.md) · [Phạm vi release đã ký](docs/reports/project-closeout-2026-12-10.md)
 
 [Audit repository và chuẩn bị release](docs/reports/repository_audit_2026_12_10.md)
+
+## Release
+
+Bản phát hành cho commit `d4eec47` tổng hợp các thay đổi và kết quả kiểm chứng chính thức của GitHub Actions. [Release `repository-refactor-d4eec47`](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/releases/tag/repository-refactor-d4eec47)
+
+| Kiểm tra | Kết quả trên `d4eec47` |
+| --- | --- |
+| CI PostgreSQL | [478 ca regression và 24 ca PostgreSQL contract pass](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48609798871) |
+| S0 OVS | [Hiệu chuẩn P1/P2 pass](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48610451709) |
+| TC-S01X | [`PASS_LIVE_OVS`](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48610460416) |
+| H1/M3 | [2/2 pilot pass trên Xeon 6975P-C](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48610478706) |
+| G5 | [M0–M4 đều `VALID` trên cùng host đủ chuẩn](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48610468832) |

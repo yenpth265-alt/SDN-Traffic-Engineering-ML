@@ -23,6 +23,7 @@ def stage(catalog, training):
         else:
             shutil.copyfile(catalog / name, target)
     source_hash = sha256((source_dir / "provenance.json").read_bytes()).hexdigest()
+    calibrated = yaml.safe_load(Path("configs/optimization/optimization.yaml").read_bytes())
     pins = {}
     for horizon, profile in ((1, "h1"), (5, "h5")):
         artifact = Path(f"ml/saved_models/d04-v1-{profile}")
@@ -49,6 +50,7 @@ def stage(catalog, training):
                                 "testing/baselines/2026_11_30/experimental/runtime_h5.yaml")
         runtime = yaml.safe_load(baseline_runtime.read_bytes())
         optimizer = yaml.safe_load(Path(runtime["optimization_config"]).read_bytes())
+        optimizer.update({key: calibrated[key] for key in ("calibration_version", "k_e")})
         optimizer_path = Path(f"configs/optimization/d04_{profile}.yaml")
         optimizer["ml_deployment_config"] = deployment_path.as_posix()
         optimizer_path.write_text(yaml.safe_dump(optimizer, sort_keys=False), encoding="utf-8", newline="\n")

@@ -1,6 +1,7 @@
 name: QA TC-S01X native OVS
 
 on:
+  workflow_dispatch:
   push:
     branches: [qa/native-tc-s01x]
     paths:

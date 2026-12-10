@@ -1,6 +1,7 @@
 name: QA S0 OVS mapping and P1/P2 calibration
 
 on:
+  workflow_dispatch:
   push:
     branches: [qa/s0-ovs-calibration]
     paths:

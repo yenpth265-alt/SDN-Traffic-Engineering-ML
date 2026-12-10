@@ -1,6 +1,7 @@
 name: QA native benchmark block
 
 on:
+  workflow_dispatch:
   push:
     branches: [qa/g5-s1-seed16-block, qa/d04-renewal-smoke, qa/d04-renewal-repair]
 

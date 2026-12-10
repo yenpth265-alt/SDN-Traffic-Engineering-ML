@@ -25,3 +25,9 @@ Huấn luyện và đánh giá ngoại tuyến đã hoàn tất. Bundle chứa 2
 Mỗi khối chạy H1 M0–M4 theo thứ tự đã lập và thêm M3-H5 kế bên M3-H1 trên cùng VM Xeon 6975P-C. Các lượt trong khối dùng cùng lịch, seed, topology và hiệu chuẩn `s0-48121157660`. Vị trí H5 so với H1 đổi theo số khối. M4 đọc oracle theo profile riêng. Điều kiện hợp lệ gồm dữ liệu thô đầy đủ, độ phủ packet/fabric 100% và các kiểm tra vòng đời của launcher.
 
 Mẫu dùng so sánh gồm 30 lịch thuộc năm họ test độc lập theo thiết kế. Phân tích tính chênh lệch ghép cặp theo lịch, rồi tái mẫu năm họ thay vì 30 lịch. Một khối thiếu phương pháp, sai họ, sai SHA hoặc có lượt không hợp lệ sẽ làm trình phân tích dừng. [Chạy benchmark](../../testing/scripts/d04_benchmark.py) · [Phân tích theo họ](../../testing/scripts/analyze_d04.py)
+
+## Phục hồi benchmark
+
+Lượt đầu hoàn tất đủ năm phương pháp H1 ở 28 khối. Cấu hình H5 thiếu `calibration_version` và hệ số `k_e`, nên H5 dừng trước khi chạy. Khối 14 và 24 bị loại ở bước kiểm tra CPU. Cấu hình H5 đã bổ sung cùng hiệu chuẩn với H1 và runner kiểm cả hai cấu hình trước mỗi khối. [Ma trận đầu](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48374502485)
+
+Phân tích giữa các phương pháp H1 kế thừa 28 khối đủ dữ liệu và chạy đủ sáu lượt cho khối 14 và 24. So sánh horizon dùng cặp M3-H1/M3-H5 mới trên cùng VM cho cả 30 lịch. Bộ dữ liệu, trọng số model, cấu hình H1 và tiêu chí hợp lệ đều có thể đối chiếu theo SHA và artifact từng khối.

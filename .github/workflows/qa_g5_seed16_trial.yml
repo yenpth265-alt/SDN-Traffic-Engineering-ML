@@ -3,11 +3,6 @@ name: QA native benchmark block
 on:
   push:
     branches: [qa/g5-s1-seed16-block, qa/d04-renewal-smoke, qa/d04-renewal-repair]
-    paths:
-      - .github/workflows/qa_g5_seed16_trial.yml
-      - testing/scripts/g5_seed16_trial.py
-      - testing/scripts/d04_benchmark.py
-      - configs/experiments/d04_deployments.json
 
 permissions:
   contents: read

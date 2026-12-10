@@ -1,6 +1,6 @@
 # Quyết định đóng đề tài SDN Traffic Engineering ML · 10/12/2026
 
-**Trạng thái đề tài · Đã đóng theo phạm vi ghi dưới đây.** Runner/QA Thanh Nguyen Duc (`ndtchumoa`) là đầu mối quyết định cuối cùng và đã chỉ đạo đóng các mục còn mở. Hồ sơ này ghi quyết định đóng đề tài, mức bằng chứng được kế thừa và giới hạn của kết quả. `PASS_SYSTEM` theo quy trình nghiệm thu kỹ thuật đầy đủ vẫn chưa được cấp. Chữ ký và verdict lịch sử giữ nguyên theo từng checkout. [Tiêu chí nghiệm thu](../../testing/baselines/2026_11_30/acceptance_criteria.md) · [Hồ sơ chữ ký baseline](../../testing/baselines/2026_11_30/signoff_records.json)
+**Trạng thái đề tài · Đã đóng theo phạm vi ghi dưới đây.** Runner/QA Thanh Nguyen Duc (`ndtchumoa`) là đầu mối quyết định cuối cùng và đã chỉ đạo đóng các mục còn mở. Hồ sơ này ghi quyết định đóng đề tài, mức bằng chứng được kế thừa và giới hạn của kết quả. Sau đợt nghiệm thu bổ sung, Runner/QA đã ký `PASS_SYSTEM` cho `bf6f98c4fda2d31cf696fa52327818b4010826c9` trong phạm vi H1 mặc định trên Xeon 6975P-C, ngưỡng 400 ms. [Quyết định ký PASS_SYSTEM](pass-system-readiness-2026-12-10.md#quyết-định-ký-release) Chữ ký và verdict lịch sử giữ nguyên theo từng checkout. [Tiêu chí nghiệm thu](../../testing/baselines/2026_11_30/acceptance_criteria.md) · [Hồ sơ chữ ký baseline](../../testing/baselines/2026_11_30/signoff_records.json)
 
 ## Phạm vi bàn giao
 

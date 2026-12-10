@@ -1,8 +1,8 @@
 # Bàn giao cuối dự án SDN Traffic Engineering ML
 
-Ngày 10/12/2026, Runner/QA Thanh Nguyen Duc chỉ đạo đóng đề tài. H1 là cấu hình mặc định, H5 đã hoàn thành phạm vi thực nghiệm. Quyết định đóng ghi rõ giới hạn D-04 về họ lịch và phạm vi timing trên Xeon 6975P-C. `PASS_SYSTEM` theo quy trình nghiệm thu kỹ thuật đầy đủ chưa được cấp. [Quyết định đóng đề tài](project-closeout-2026-12-10.md)
+Ngày 10/12/2026, Runner/QA Thanh Nguyen Duc chỉ đạo đóng đề tài. H1 là cấu hình mặc định, H5 đã hoàn thành phạm vi thực nghiệm. Quyết định đóng ghi rõ giới hạn D-04 về họ lịch và phạm vi timing trên Xeon 6975P-C. Khi đóng đề tài ban đầu, `PASS_SYSTEM` vẫn chờ đợt nghiệm thu bổ sung. [Quyết định đóng đề tài](project-closeout-2026-12-10.md)
 
-[Rà soát PASS_SYSTEM](pass-system-readiness-2026-12-10.md) ghi tình trạng từng gate, bằng chứng kiểm tra bổ sung và các quyết định cần có trước khi ký release.
+Runner/QA Thanh Nguyen Duc đã ký **`PASS_SYSTEM`** cho `bf6f98c4fda2d31cf696fa52327818b4010826c9` trong phạm vi H1 mặc định trên Xeon 6975P-C, ngưỡng 400 ms. [Quyết định ký PASS_SYSTEM](pass-system-readiness-2026-12-10.md#quyết-định-ký-release)
 
 Ngày 09/12/2026, Runner/QA Thanh Nguyen Duc chốt **G6 đạt trong phạm vi 30 lịch benchmark H1 đã chạy**. Báo cáo G6 được merge vào main tại commit 9c59af84747785b4830d9e137c647bd23348e6d1. Phạm vi nghiệm thu toàn hệ thống vẫn theo tiêu chí PASS_SYSTEM của hồ sơ QA. [PR #59](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/pull/59) · [Sổ quyết định QA](../../testing/baselines/2026_11_30/decision_log.md)
 

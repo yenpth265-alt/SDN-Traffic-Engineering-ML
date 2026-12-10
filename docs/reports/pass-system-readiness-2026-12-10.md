@@ -1,6 +1,6 @@
 # Rà soát điều kiện PASS_SYSTEM · 10/12/2026
 
-**Trạng thái · `PASS_SYSTEM` chờ phê duyệt release.**
+**Trạng thái · `PASS_SYSTEM` đã ký cho `bf6f98c4fda2d31cf696fa52327818b4010826c9`.**
 
 ## Đợt rà ban đầu
 
@@ -78,9 +78,29 @@ Runner/QA Thanh Nguyen Duc (`ndtchumoa`) xác nhận là đầu mối duy nhất
 
 Tiến độ triển khai ghi tại [bộ lịch thay thế D-04](d04-replacement-2026-12-10.md) và [bằng chứng TC-S01X/restart](native-acceptance-2026-12-10.md).
 
-## Hồ sơ trình ký
+## Bằng chứng dùng để ký
 
 - **D-04, G3/G5/G6.** Bộ thay thế có đủ 120 ánh xạ cho 20 họ, với 0 họ xuất hiện ở nhiều split. Đã huấn luyện lại cả hai model và hoàn thành 30 khối H1 M0–M4 cùng 30 cặp M3 theo horizon. Phân tích dùng năm họ test làm đơn vị tái mẫu. H5 tiếp tục ở phạm vi thực nghiệm D-08. [D-04 và kết quả benchmark](d04-replacement-2026-12-10.md)
 - **G2/G4.** TC-S01X đạt `PASS_LIVE_OVS`, với trace P1 → P2 → P1 và các flow ngoài batch giữ nguyên. Restart Runner khi journal còn pending đạt `PASS_LIVE`, với đúng một batch đã áp dụng, đúng phiên bản và 0 pending sau drain. F03 và F08 dùng lại mức bằng chứng đã duyệt. [Hồ sơ native bổ sung](native-acceptance-2026-12-10.md) · [F03/F08 và phạm vi kế thừa](release-closure-2026-12-09.md)
 - **Phạm vi timing.** Bằng chứng 400 ms thuộc profile H1 mặc định trên Xeon 6975P-C, với hiệu chuẩn `s0-48121157660`. Hai model D-04 dùng profile benchmark riêng. Việc đưa model H1 D-04 thành mặc định sẽ cần xác minh lại gate 400 ms trên profile đó. AMD 9V45 tiếp tục ngoài phạm vi timing đã xác minh. [Hồi quy native H1 mặc định](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48361870034) · [Deployment H1 mặc định và hash](../../ml/saved_models/offline-L30-H1/deployment.yaml)
-- **Quyết định release.** Thanh Nguyen Duc (`ndtchumoa`) duyệt phạm vi và mức kế thừa bằng chứng, xác nhận trạng thái blocker/major, rồi ghi SHA release, hash cấu hình/model đã dùng, hiệu chuẩn, thời điểm UTC và verdict. SHA của các lượt benchmark và native được ghi tại từng hồ sơ. [PR hồ sơ](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/pull/73) · [Tiêu chí release](../../testing/baselines/2026_11_30/acceptance_criteria.md)
+- **Phê duyệt phạm vi.** Thanh Nguyen Duc (`ndtchumoa`) đã duyệt PR #73 và xác nhận không còn blocker/major trong phạm vi H1 mặc định trên Xeon 6975P-C. [PR #73](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/pull/73) · [Tiêu chí release](../../testing/baselines/2026_11_30/acceptance_criteria.md)
+
+## Quyết định ký release
+
+Runner/QA Thanh Nguyen Duc (`ndtchumoa`) ký **`PASS_SYSTEM`** cho [`bf6f98c4fda2d31cf696fa52327818b4010826c9`](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/commit/bf6f98c4fda2d31cf696fa52327818b4010826c9). Phạm vi đã ký là **H1 mặc định trên Intel Xeon 6975P-C**, với ít nhất **400 ms còn lại khi vào Optimization**. Runner/QA xác nhận không còn blocker hoặc major trong phạm vi này. H5 và các model D-04 thuộc phạm vi thực nghiệm. AMD 9V45 nằm ngoài phạm vi timing đã xác minh.
+
+- **Thời điểm ghi nhận vào hồ sơ (UTC)** · 2026-12-10 11:55:41 UTC
+- **Hiệu chuẩn** · `s0-48121157660`
+- **SHA-256 model H1** · `cc3e7a24a5ad9f2e39471efca210650b1f6562cc06505c06592f9404970726d1`
+- **Hash cấu hình ML** · `27a1e1076203b06b3ce4fbbf6eeb9df3d2526a62315b5479d43e3c6c1ea96887`
+- **Hash cấu hình Optimization** · `sha256:8df92c41eb2db5f266e05e2431347d7dde6094d9ccd2f7caa19cc7e951106a60`
+- **Hash cấu hình Network** · `7d1c31a7e4d8ec6e7a4a7807521a9f473644381cf84caa2fc577b998bd344258`
+
+CI sau merge kiểm đúng SHA release. Kết quả gồm 475 ca hồi quy, 21 ca hợp đồng PostgreSQL và 3 ca tích hợp SDN–PostgreSQL, 0 ca bỏ qua ở nhóm SDN–PostgreSQL. TC-I06 đọc đủ 240 hàng H5 `READY` qua PostgreSQL. [Run CI sau merge, attempt 1](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48535224422/job/149112672272)
+
+SHA chạy hai pilot H1 là `efcae2a0e82eeb51f36e7c999bd930face58a1fe`, có cùng Git tree `29f51fd9d65711187842f438b45533619e808ed5` với SHA release. Cả hai pilot chạy `S1_seed11`, đạt 330/330 tick vào Optimization còn ít nhất 400 ms và kết thúc `FINALIZED` với 0 pending. [Run hai pilot H1, attempt 1](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48530382984)
+
+| Pilot | Ngân sách nhỏ nhất khi vào Optimization | Hash cấu hình lượt chạy | Artifact |
+|---|---:|---|---|
+| 1 | 537,103 ms | `73b424ea83874451ffb49411c05c134eefce1de5f6b751d15102cb6ecd34d014` | [Artifact 1](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48530382984/artifacts/16399557981) |
+| 2 | 630,525 ms | `fde0c3d0cbd7dd8bcf6dd0f6c2baa0ab9490e4fb93f55bae5fc013eee04a32af` | [Artifact 2](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48530382984/artifacts/16399183223) |

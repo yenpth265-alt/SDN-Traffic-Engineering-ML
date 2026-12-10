@@ -22,3 +22,7 @@ Năm thư mục trong mục này lưu log và dữ liệu của các pilot H1/M3
 | [`f08-60-2`](f08-60-2/) | F08, pilot 2 lịch sử | `ci-h1-m3-48009363489-1-2` | [Manifest](f08-60-2/manifest.json) · [SQL và launcher](f08-60-2/sql_and_launcher_summary.json) · [Actions, attempt 1](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48009363489/attempts/1) |
 
 Hai lượt `f08-60-1` và `f08-60-2` có verdict `NOT_EXERCISED`. Quyết định F08 `PASS_LIVE` cho timeout mô phỏng dựa trên run `48100842193` ở checkout `8075387`. [Kết quả F05/F08 và quyết định F08](tc_f05_f08_live_20261208.md)
+
+## Pilot H1 47519693581
+
+Run [47519693581](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/47519693581) giữ nguyên các bundle [pilot-1](47519693581/pilot-1/) và [pilot-2](47519693581/pilot-2/) tại đây. Các manifest bên trong ghi đường dẫn runtime nguyên gốc của lần chạy.

@@ -20,7 +20,6 @@ from integration.orchestration.launch_checks import (
     ack_count, local_endpoints, register_run, s0_rules_ready, verify_registered, verify_sdn,
 )
 from integration.orchestration.fault_lane import faultEnv
-from integration.orchestration.fault_lane import faultEnv
 from integration.orchestration.network_delivery import prepare_network_delivery
 from integration.orchestration.preflight import ROLE_KEYS, evaluate_sdn_health
 from integration.orchestration.run_manifest import (

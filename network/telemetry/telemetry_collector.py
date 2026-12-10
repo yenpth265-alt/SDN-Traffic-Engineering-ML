@@ -445,7 +445,7 @@ def main():
                         "utilization": util_val,
                         "delta_bytes": delta_bytes_val,
                         "delta_t_s": delta_t_val,
-                        "tx_drops_delta": drops_delta if False else drops_val,
+                        "tx_drops_delta": drops_val,
                         "counter_status": status_str,
                     })
 

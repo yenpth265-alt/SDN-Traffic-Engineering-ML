@@ -1,4 +1,7 @@
 # Checklist sẵn sàng kiểm thử tích hợp
+
+> **Hồ sơ lịch sử ngày 30/11/2026.** Các trạng thái bên dưới thuộc baseline `4aca4e3`. Runner/QA đã ký `PASS_SYSTEM` cho `bf6f98c` trong phạm vi H1 mặc định trên Xeon 6975P-C, với ít nhất 400 ms còn lại khi vào Optimization. [Quyết định ký release](../../../docs/reports/pass-system-readiness-2026-12-10.md#quyết-định-ký-release)
+
 **Baseline kỹ thuật:** `main@4aca4e3dce888f56c961f56b2d3ff697fbb56103` — 30/11/2026. **Trạng thái:** TECHNICALLY_FROZEN; owner sign-off G1 PENDING, G2 PREPARATION_ONLY, PASS_SYSTEM=false. Nguồn phiên bản: [baseline_manifest.json](baseline_manifest.json).
 
 Ký hiệu [x] có bằng chứng; [ ] còn thiếu/chưa sign-off. Không coi trạng thái code complete là live acceptance.

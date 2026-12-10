@@ -3,3 +3,7 @@
 ml/saved_models/**/model.joblib -text
 ml/saved_models/**/ml_config.json -text whitespace=cr-at-eol
 network/traffic_schedules/d04-v1/provenance.json -text
+
+# Preserve archived QA log bytes and interpret their original CRLF correctly.
+testing/baselines/2026_11_30/evidence/47519693581/** -text whitespace=cr-at-eol
+docs/evidence/ovs_port_verification.txt -text whitespace=cr-at-eol

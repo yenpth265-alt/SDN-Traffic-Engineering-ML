@@ -1,0 +1,6 @@
+# Python 3.11 application and QA environment. Keep OS-Ken in its own venv.
+-r requirements-online.txt
+-r ml/saved_models/offline-L30-H1/requirements-lock.txt
+pulp==3.3.2
+pytest==8.3.4
+python-dotenv==1.0.1

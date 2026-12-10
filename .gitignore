@@ -1,4 +1,26 @@
-
-# Python cache
+# Python and local environments
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+.venv-*/
+.env
+.env.*
+!.env.example
+
+# Generated output. Git continues tracking the release inputs already in its index.
+/logs/*
+!/logs/.gitkeep
+/ml/artifacts/
+/data/exports/
+/results/
+/s0-evidence/
+/s01x-evidence/
+*.joblib
+*.pkl
+*.ckpt
+*.onnx
+*.pt

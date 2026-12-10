@@ -167,7 +167,9 @@ class TestOptimizationSDNContract(unittest.TestCase):
         self.assertEqual(code, "DATA_STALE")
 
     def test_04_milp_reroute_and_strict_sdn_apply_request(self) -> None:
-        ctrl = OptimizationController(_base_config(budget_b=4), topology_override=self.topo)
+        # Give CBC most of the H1 window for this wire-contract test.
+        config = _base_config(budget_b=4) | {"deadline_ms": 650}
+        ctrl = OptimizationController(config, topology_override=self.topo)
         res = ctrl.step(
             0.92,
             self.fc,

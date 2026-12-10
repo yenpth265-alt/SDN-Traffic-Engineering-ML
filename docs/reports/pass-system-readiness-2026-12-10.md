@@ -1,6 +1,10 @@
 # Rà soát điều kiện PASS_SYSTEM · 10/12/2026
 
-**Verdict hiện tại · Chưa đủ điều kiện `PASS_SYSTEM`.** Ứng viên kỹ thuật được đối chiếu là `6fc727af4f096851482134a2804bfa0020745684`. Phạm vi đang rà là H1 với ngưỡng còn lại 400 ms trên Xeon 6975P-C. H5 giữ phạm vi thực nghiệm D-08. Biên bản đóng đề tài ghi các giới hạn của bàn giao. Kế hoạch nghiệm thu vẫn yêu cầu mọi ca bắt buộc đạt mức bằng chứng phù hợp, không còn blocker/major trong phạm vi và có phê duyệt theo vai trò trên ứng viên. [Tiêu chí](../../testing/baselines/2026_11_30/acceptance_criteria.md) · [Kế hoạch kiểm thử](../../testing/baselines/2026_11_30/test_plan.md) · [Quyết định đóng đề tài](project-closeout-2026-12-10.md)
+**Trạng thái · `PASS_SYSTEM` chờ phê duyệt release.**
+
+## Đợt rà ban đầu
+
+Ứng viên kỹ thuật được đối chiếu là `6fc727af4f096851482134a2804bfa0020745684`. Phạm vi đang rà là H1 với ngưỡng còn lại 400 ms trên Xeon 6975P-C. H5 giữ phạm vi thực nghiệm D-08. Biên bản đóng đề tài ghi các giới hạn của bàn giao. Kế hoạch nghiệm thu vẫn yêu cầu mọi ca bắt buộc đạt mức bằng chứng phù hợp, không còn blocker/major trong phạm vi và có phê duyệt theo vai trò trên ứng viên. [Tiêu chí](../../testing/baselines/2026_11_30/acceptance_criteria.md) · [Kế hoạch kiểm thử](../../testing/baselines/2026_11_30/test_plan.md) · [Quyết định đóng đề tài](project-closeout-2026-12-10.md)
 
 ## Đối chiếu G1–G6
 
@@ -73,3 +77,10 @@ Runner/QA Thanh Nguyen Duc (`ndtchumoa`) xác nhận là đầu mối duy nhất
 - Phạm vi timing tiếp tục dùng H1 trên Xeon 6975P-C và ngưỡng 400 ms. Phê duyệt cuối chờ đối chiếu các lượt bổ sung và kết quả benchmark mới.
 
 Tiến độ triển khai ghi tại [bộ lịch thay thế D-04](d04-replacement-2026-12-10.md) và [bằng chứng TC-S01X/restart](native-acceptance-2026-12-10.md).
+
+## Hồ sơ trình ký
+
+- **D-04, G3/G5/G6.** Bộ thay thế có đủ 120 ánh xạ cho 20 họ, với 0 họ xuất hiện ở nhiều split. Đã huấn luyện lại cả hai model và hoàn thành 30 khối H1 M0–M4 cùng 30 cặp M3 theo horizon. Phân tích dùng năm họ test làm đơn vị tái mẫu. H5 tiếp tục ở phạm vi thực nghiệm D-08. [D-04 và kết quả benchmark](d04-replacement-2026-12-10.md)
+- **G2/G4.** TC-S01X đạt `PASS_LIVE_OVS`, với trace P1 → P2 → P1 và các flow ngoài batch giữ nguyên. Restart Runner khi journal còn pending đạt `PASS_LIVE`, với đúng một batch đã áp dụng, đúng phiên bản và 0 pending sau drain. F03 và F08 dùng lại mức bằng chứng đã duyệt. [Hồ sơ native bổ sung](native-acceptance-2026-12-10.md) · [F03/F08 và phạm vi kế thừa](release-closure-2026-12-09.md)
+- **Phạm vi timing.** Bằng chứng 400 ms thuộc profile H1 mặc định trên Xeon 6975P-C, với hiệu chuẩn `s0-48121157660`. Hai model D-04 dùng profile benchmark riêng. Việc đưa model H1 D-04 thành mặc định sẽ cần xác minh lại gate 400 ms trên profile đó. AMD 9V45 tiếp tục ngoài phạm vi timing đã xác minh. [Hồi quy native H1 mặc định](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48361870034) · [Deployment H1 mặc định và hash](../../ml/saved_models/offline-L30-H1/deployment.yaml)
+- **Quyết định release.** Thanh Nguyen Duc (`ndtchumoa`) duyệt phạm vi và mức kế thừa bằng chứng, xác nhận trạng thái blocker/major, rồi ghi SHA release, hash cấu hình/model đã dùng, hiệu chuẩn, thời điểm UTC và verdict. SHA của các lượt benchmark và native được ghi tại từng hồ sơ. [PR hồ sơ](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/pull/73) · [Tiêu chí release](../../testing/baselines/2026_11_30/acceptance_criteria.md)

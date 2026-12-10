@@ -11,14 +11,14 @@
 
 ## Mục lục bằng chứng pilot F05 và F08
 
-Năm thư mục ở gốc repo lưu log và dữ liệu của các pilot H1/M3 trên checkout `a4cd7434004cacd09dc49773e6c76212c62b5ff4`. Manifest ghi `run_id` và cấu hình. Tóm tắt ghi kết quả SQL và launcher của cùng lượt.
+Năm thư mục trong mục này lưu log và dữ liệu của các pilot H1/M3 trên checkout `a4cd7434004cacd09dc49773e6c76212c62b5ff4`. Manifest ghi `run_id` và cấu hình. Tóm tắt ghi kết quả SQL và launcher của cùng lượt.
 
 | Thư mục | Ca kiểm thử | Run ID | Bằng chứng chính |
 |---|---|---|---|
-| [`f05-58-1`](../../../../f05-58-1/) | F05, pilot 1 | `ci-h1-m3-48001173166-1-1` | [Manifest](../../../../f05-58-1/manifest.json) · [SQL và launcher](../../../../f05-58-1/sql_and_launcher_summary.json) · [Actions, attempt 1](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48001173166/attempts/1) |
-| [`f05-58-2`](../../../../f05-58-2/) | F05, pilot 2 | `ci-h1-m3-48001173166-2-2` | [Manifest](../../../../f05-58-2/manifest.json) · [SQL và launcher](../../../../f05-58-2/sql_and_launcher_summary.json) · [Actions, attempt 2](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48001173166/attempts/2) |
-| [`f08-57-1`](../../../../f08-57-1/) | F08, lượt lịch sử | `ci-h1-m3-48001070836-2-1` | [Manifest](../../../../f08-57-1/manifest.json) · [SQL và launcher](../../../../f08-57-1/sql_and_launcher_summary.json) · [Actions, attempt 2](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48001070836/attempts/2) |
-| [`f08-60-1`](../../../../f08-60-1/) | F08, pilot 1 lịch sử | `ci-h1-m3-48009363489-5-1` | [Manifest](../../../../f08-60-1/manifest.json) · [SQL và launcher](../../../../f08-60-1/sql_and_launcher_summary.json) · [Actions, attempt 5](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48009363489/attempts/5) |
-| [`f08-60-2`](../../../../f08-60-2/) | F08, pilot 2 lịch sử | `ci-h1-m3-48009363489-1-2` | [Manifest](../../../../f08-60-2/manifest.json) · [SQL và launcher](../../../../f08-60-2/sql_and_launcher_summary.json) · [Actions, attempt 1](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48009363489/attempts/1) |
+| [`f05-58-1`](f05-58-1/) | F05, pilot 1 | `ci-h1-m3-48001173166-1-1` | [Manifest](f05-58-1/manifest.json) · [SQL và launcher](f05-58-1/sql_and_launcher_summary.json) · [Actions, attempt 1](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48001173166/attempts/1) |
+| [`f05-58-2`](f05-58-2/) | F05, pilot 2 | `ci-h1-m3-48001173166-2-2` | [Manifest](f05-58-2/manifest.json) · [SQL và launcher](f05-58-2/sql_and_launcher_summary.json) · [Actions, attempt 2](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48001173166/attempts/2) |
+| [`f08-57-1`](f08-57-1/) | F08, lượt lịch sử | `ci-h1-m3-48001070836-2-1` | [Manifest](f08-57-1/manifest.json) · [SQL và launcher](f08-57-1/sql_and_launcher_summary.json) · [Actions, attempt 2](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48001070836/attempts/2) |
+| [`f08-60-1`](f08-60-1/) | F08, pilot 1 lịch sử | `ci-h1-m3-48009363489-5-1` | [Manifest](f08-60-1/manifest.json) · [SQL và launcher](f08-60-1/sql_and_launcher_summary.json) · [Actions, attempt 5](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48009363489/attempts/5) |
+| [`f08-60-2`](f08-60-2/) | F08, pilot 2 lịch sử | `ci-h1-m3-48009363489-1-2` | [Manifest](f08-60-2/manifest.json) · [SQL và launcher](f08-60-2/sql_and_launcher_summary.json) · [Actions, attempt 1](https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48009363489/attempts/1) |
 
 Hai lượt `f08-60-1` và `f08-60-2` có verdict `NOT_EXERCISED`. Quyết định F08 `PASS_LIVE` cho timeout mô phỏng dựa trên run `48100842193` ở checkout `8075387`. [Kết quả F05/F08 và quyết định F08](tc_f05_f08_live_20261208.md)

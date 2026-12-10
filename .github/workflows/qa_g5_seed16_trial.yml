@@ -31,7 +31,7 @@ jobs:
           --health-cmd "pg_isready -U pilot_admin -d postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      CANDIDATE: 5d076957088e4d2a0b98507e4f925434a45f2cca
+      CANDIDATE: 692c1695c13a5fc0d952c37f5281ef7bccd9cfe2
       QA_SCHEDULE_CATALOG: d04-v1
       DATA_URL: http://172.31.240.1:8000
       SDN_URL: http://127.0.0.1:18080
@@ -179,7 +179,11 @@ jobs:
           D04_BLOCK: ${{ matrix.block }}
         run: |
           export GITHUB_SHA="$CANDIDATE"
-          .venv-runner/bin/python -u -m testing.scripts.d04_benchmark "$D04_BLOCK"
+          options=()
+          if [[ "$D04_BLOCK" != 14 && "$D04_BLOCK" != 24 ]]; then
+            options+=(--paired-only)
+          fi
+          .venv-runner/bin/python -u -m testing.scripts.d04_benchmark "$D04_BLOCK" "${options[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

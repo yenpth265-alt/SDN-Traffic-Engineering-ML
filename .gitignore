@@ -24,3 +24,6 @@ htmlcov/
 *.ckpt
 *.onnx
 *.pt
+/experiments/scenarios/demand_plan.csv
+/experiments/results/*
+!/experiments/results/.gitkeep

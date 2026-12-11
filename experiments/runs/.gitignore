@@ -1,4 +1,3 @@
 # Run workspaces contain raw evidence, process logs and durable journals.
 *
 !.gitignore
-!.gitkeep

@@ -1,36 +1,259 @@
-\section{Tổng quan}
+\section{Tổng quan đề tài}
+\definecolor{OVBlue}{RGB}{15,49,87}
+\definecolor{OVLight}{RGB}{239,244,248}
+\definecolor{OVRed}{RGB}{185,45,45}
+\definecolor{OVGreen}{RGB}{35,125,85}
+\definecolor{OVGray}{RGB}{100,116,139}
+\tikzset{
+  ovpanel/.style={draw=OVBlue!35,fill=OVLight,rounded corners=2pt},
+  ovtext/.style={font=\footnotesize,align=left,anchor=north west,inner sep=0pt},
+  ovhead/.style={font=\small\bfseries,text=white,anchor=west,inner sep=0pt},
+  ovswitch/.style={fill=OVBlue,text=white,rounded corners=2pt,
+      minimum width=7mm,minimum height=4mm,inner sep=1pt,font=\scriptsize\bfseries},
+  ovhost/.style={fill=OVGray,text=white,rounded corners=2pt,
+      minimum width=5.5mm,minimum height=4mm,inner sep=1pt,font=\scriptsize},
+  ovarrow/.style={->,>=stealth,thick,OVGray},
+  ovmodule/.style={ovpanel,align=center,font=\small,text width=3.05cm,minimum width=3.25cm,
+      minimum height=0.88cm,inner sep=2pt},
+  ovlabel/.style={font=\scriptsize,align=center,text=OVBlue,fill=white,inner sep=1pt}
+}
+% Khung theo tọa độ cm, trục y hướng xuống. Không co giãn nội dung.
+% #1=x, #2=y, #3=rộng, #4=cao, #5=tiêu đề.
+\newcommand{\OVPanel}[5]{%
+  \draw[ovpanel] (#1,#2) rectangle ++(#3,#4);
+  \fill[OVBlue,rounded corners=2pt] (#1,#2) rectangle ++(#3,0.45);
+  \node[ovhead] at ({#1+0.16},{#2+0.225}) {#5};%
+}
+\newcommand{\OVBody}[4]{%
+  \node[ovtext,text width=#3cm] at (#1,#2) {#4};%
+}
+% Vùng vẽ chung: 14.6 cm x 5.90 cm. Không dùng resizebox/scalebox/shrink.
+\newcommand{\OVBounds}{\path[use as bounding box] (0,0) rectangle (14.6,5.90);}
 
-\begin{frame}{Giới thiệu đề tài và bài toán}
-  \begin{block}{Bài toán}
-    Các nhóm luồng có thể dồn tải lên một số liên kết trong khi các tuyến
-    ứng viên khác vẫn còn dung lượng.
-  \end{block}
-  \begin{itemize}
-    \item Dự báo nhu cầu của mỗi nhóm luồng từ lịch sử gần nhất.
-    \item Dùng MILP chọn tuyến nhằm giảm tải cực đại và hạn chế đổi tuyến.
-    \item Dùng SDN cài luật và kiểm tra tuyến thực tế trước khi ghi kết quả.
-  \end{itemize}
+% =========================================================
+% SLIDE 1 — BỐI CẢNH VÀ ĐỘNG LỰC
+% =========================================================
+\begin{frame}[t]{Bối cảnh và động lực nghiên cứu}
+\centering
+\vspace*{-2mm}
+\begin{tikzpicture}[x=1cm,y=-1cm]
+\OVBounds
+\OVPanel{0}{0}{14.6}{1.0}{Bối cảnh}
+\OVBody{0.2}{0.55}{14.2}{Nhu cầu truyền tải gia tăng và biến động theo thời gian, đòi hỏi sử dụng hiệu quả tài nguyên mạng.}
+
+% Ba bước nguyên nhân – hệ quả, trải hết chiều ngang.
+\foreach \x/\ttl/\desc in {
+  0/{Nhu cầu biến động}/{Lưu lượng thay đổi theo thời gian và giữa các cặp nguồn--đích.},
+  5.1/{Tuyến cố định}/{Định tuyến tĩnh ít thích ứng khi nhu cầu truyền tải thay đổi.},
+  10.2/{Mất cân bằng tải}/{Một số liên kết quá tải, trong khi tuyến khác còn dư băng thông.}}
+{
+  \OVPanel{\x}{1.23}{4.4}{1.55}{\ttl}
+  \OVBody{\x+0.18}{1.82}{4.04}{\desc}
+}
+\draw[ovarrow] (4.45,2.0)--(5.02,2.0);
+\draw[ovarrow] (9.55,2.0)--(10.12,2.0);
+
+\OVPanel{0}{3.04}{7.15}{1.83}{Hạn chế của định tuyến tĩnh}
+\OVBody{0.2}{3.61}{6.75}{\textbullet\ Nghẽn mạng cục bộ.\\[2pt]
+\textbullet\ Tài nguyên mạng chưa được khai thác hiệu quả.\\[2pt]
+\textbullet\ Chất lượng truyền tải suy giảm.}
+\OVPanel{7.45}{3.04}{7.15}{1.83}{Cơ hội từ mạng SDN}
+\OVBody{7.65}{3.61}{6.75}{\textbullet\ Quản lý trạng thái mạng tập trung.\\[2pt]
+\textbullet\ Thu thập thông tin từ thiết bị mạng.\\[2pt]
+\textbullet\ Cập nhật tuyến đường linh hoạt.}
+
+\OVPanel{0}{5.00}{14.6}{0.90}{Động lực nghiên cứu}
+\OVBody{0.2}{5.54}{14.2}{\textbf{Điều phối linh hoạt dựa trên trạng thái mạng và dự báo nhu cầu lưu lượng.}}
+\end{tikzpicture}
 \end{frame}
 
-\begin{frame}{Phạm vi và yêu cầu hệ thống}
-  \begin{itemize}
-    \item Phòng lab leaf--spine trên Mininet/OVS với 8 host, 6 switch và
-          48 nhóm luồng, mỗi nhóm có 2 tuyến ứng viên.
-    \item H1 chạy theo bin 1 giây, lấy 30 bin lịch sử và dự báo 1 bin.
-          H5 dự báo 5 bin và thuộc phạm vi thực nghiệm.
-    \item Khi đầu vào hoặc thời gian không đủ, giữ tuyến hiện tại và ghi audit.
-  \end{itemize}
+% =========================================================
+% SLIDE 2 — BÀI TOÁN
+% =========================================================
+\begin{frame}[t]{Vấn đề và bài toán nghiên cứu}
+\centering
+\vspace*{-2mm}
+\begin{tikzpicture}[x=1cm,y=-1cm]
+\OVBounds
+\OVPanel{0}{0}{7.15}{2.45}{Định tuyến tĩnh}
+\OVPanel{7.45}{0}{7.15}{2.45}{Điều phối lưu lượng}
+\foreach \offset/\a/\b in {0/OVRed/OVGray,7.45/OVBlue/OVGreen}{
+  \begin{scope}[xshift=\offset cm]
+  \draw[\a,line width=2.6pt] (0.85,1.35)--(3.575,0.78)--(6.3,1.35);
+  \ifdim\offset pt=0pt
+    \draw[\b,dashed,thick] (0.85,1.35)--(3.575,1.92)--(6.3,1.35);
+  \else
+    \draw[\b,line width=2.3pt] (0.85,1.35)--(3.575,1.92)--(6.3,1.35);
+  \fi
+  \node[ovswitch] at (0.85,1.35){e1};
+  \node[ovswitch] at (6.3,1.35){e2};
+  \node[ovswitch] at (3.575,0.78){c1};
+  \node[ovswitch] at (3.575,1.92){c2};
+  \ifdim\offset pt=0pt
+    \node[font=\scriptsize\bfseries,text=OVRed] at (3.575,1.16){P1: quá tải};
+    \node[font=\scriptsize,text=OVGray] at (3.575,1.53){P2: còn dư};
+    \node[font=\scriptsize] at (3.575,2.25){Nhiều nhóm luồng tập trung trên P1.};
+  \else
+    \node[font=\scriptsize\bfseries,text=OVBlue] at (3.575,1.16){P1};
+    \node[font=\scriptsize\bfseries,text=OVGreen] at (3.575,1.53){P2};
+    \node[font=\scriptsize] at (3.575,2.25){Phân bố nhóm luồng trên cả hai tuyến.};
+  \fi
+  \end{scope}
+}
+\OVPanel{0}{2.63}{14.6}{1.0}{Phát biểu bài toán}
+\OVBody{0.18}{3.17}{14.24}{Chọn tuyến đồng thời cho các nhóm luồng, xét tải trên liên kết dùng chung và chi phí đổi tuyến.}
+\OVPanel{0}{3.82}{4.66}{2.08}{Đầu vào}
+\OVBody{0.16}{4.42}{4.34}{\textbullet\ Nhu cầu dự báo.\\[3pt]\textbullet\ Cấu trúc và dung lượng mạng.\\[3pt]\textbullet\ Tuyến hiện tại.}
+\OVPanel{4.97}{3.82}{4.66}{2.08}{Quyết định}
+\OVBody{5.13}{4.42}{4.34}{\textbullet\ Mỗi nhóm luồng chọn đúng một tuyến ứng viên.\\[3pt]\textbullet\ Không đổi tốc độ nguồn.}
+\OVPanel{9.94}{3.82}{4.66}{2.08}{Mục tiêu}
+\OVBody{10.10}{4.42}{4.34}{\textbullet\ Giảm mức sử dụng liên kết lớn nhất.\\[3pt]\textbullet\ Hạn chế đổi tuyến.}
+\end{tikzpicture}
 \end{frame}
 
-\begin{frame}{Kiến trúc tổng thể}
-  \begin{block}{Luồng điều phối trực tuyến}
-    \centering\small
-    Snapshot \(\to\) Forecast READY \(\to\) DecisionBatch \(\to\)
-    Apply/Verify \(\to\) Data ACK
-  \end{block}
-  \begin{itemize}
-    \item Network cung cấp lưu lượng và telemetry; Data ghi dữ liệu và kết quả.
-    \item ML dự báo, Optimization chọn tuyến và SDN xác minh trên mặt phẳng dữ liệu.
-    \item Runner điều phối thời gian, theo dõi batch và kết thúc run sau đối soát.
-  \end{itemize}
+% =========================================================
+% SLIDE 3 — GIẢI PHÁP VÀ ĐÓNG GÓP
+% =========================================================
+\begin{frame}[t]{Giải pháp và đóng góp của đề tài}
+\centering
+\vspace*{-2mm}
+\begin{tikzpicture}[x=1cm,y=-1cm]
+\OVBounds
+\OVPanel{0}{0}{14.6}{2.8}{Hướng tiếp cận đề xuất}
+\node[ovmodule,text width=3.75cm,minimum height=1.0cm] (sml) at (2.55,1.17){\textbf{Machine Learning}\\[2pt]\small Dự báo nhu cầu lưu lượng};
+\node[ovmodule,text width=3.75cm,minimum height=1.0cm] (sopt) at (7.30,1.17){\textbf{Optimization}\\[2pt]\small Lựa chọn tuyến bằng MILP};
+\node[ovmodule,text width=3.75cm,minimum height=1.0cm] (ssdn) at (12.05,1.17){\textbf{SDN}\\[2pt]\small Thực thi và xác minh tuyến};
+\draw[ovarrow] (4.55,1.17)--(5.25,1.17);
+\draw[ovarrow] (9.3,1.17)--(10.0,1.17);
+\draw[ovarrow] (12.05,1.7)--(12.05,2.06)--(2.55,2.06)--(2.55,1.7);
+\node[ovlabel,fill=OVLight] at (7.3,2.06){Trạng thái mạng được cập nhật};
+\node[font=\small,align=center] at (7.3,2.51){Network, Data và Runner hỗ trợ đo lường, lưu trữ và điều phối vòng điều khiển.};
+
+\node[anchor=west,font=\normalsize\bfseries,text=OVBlue] at (0,3.13){Đóng góp của đề tài};
+\draw[ovpanel] (0,3.47) rectangle ++(4.66,2.43);
+\node[anchor=west,font=\Large\bfseries,text=OVBlue] at (0.2,3.87){01};
+\node[ovtext,text width=4.26cm] at (0.2,4.18){\textbf{Tích hợp hệ thống}};
+\node[ovtext,text width=4.26cm] at (0.2,4.62){Kết nối môi trường mạng, dữ liệu, dự báo, tối ưu và thực thi.};
+\draw[OVBlue!30] (0.2,5.38)--(4.46,5.38);
+\node[ovtext,text width=4.26cm] at (0.2,5.50){\textcolor{OVBlue}{\textbf{Vòng điều khiển khép kín.}}};
+\draw[ovpanel] (4.97,3.47) rectangle ++(4.66,2.43);
+\node[anchor=west,font=\Large\bfseries,text=OVBlue] at (5.17,3.87){02};
+\node[ovtext,text width=4.26cm] at (5.17,4.18){\textbf{Điều phối dự báo}};
+\node[ovtext,text width=4.26cm] at (5.17,4.62){Kết hợp nhu cầu dự báo và trạng thái mạng để lựa chọn tuyến.};
+\draw[OVBlue!30] (5.17,5.38)--(9.43,5.38);
+\node[ovtext,text width=4.26cm] at (5.17,5.50){\textcolor{OVBlue}{\textbf{Cân bằng tải, ổn định tuyến.}}};
+\draw[ovpanel] (9.94,3.47) rectangle ++(4.66,2.43);
+\node[anchor=west,font=\Large\bfseries,text=OVBlue] at (10.14,3.87){03};
+\node[ovtext,text width=4.26cm] at (10.14,4.18){\textbf{Kiểm chứng thực nghiệm}};
+\node[ovtext,text width=4.26cm] at (10.14,4.62){Xây dựng kịch bản lưu lượng, đối chứng và quy trình đo.};
+\draw[OVBlue!30] (10.14,5.38)--(14.40,5.38);
+\node[ovtext,text width=4.26cm] at (10.14,5.50){\textcolor{OVBlue}{\textbf{Đánh giá hiệu năng hệ thống.}}};
+\end{tikzpicture}
+\end{frame}
+
+% =========================================================
+% SLIDE 4 — PHẠM VI, YÊU CẦU VÀ CHỈ TIÊU
+% =========================================================
+\begin{frame}[t]{Phạm vi và yêu cầu hệ thống}
+\centering
+\vspace*{-2mm}
+\begin{tikzpicture}[x=1cm,y=-1cm]
+\OVBounds
+\OVPanel{0}{0}{6.6}{3.15}{Phạm vi thực nghiệm}
+\OVPanel{6.85}{0}{7.75}{3.15}{Yêu cầu hệ thống}
+% Sơ đồ rút gọn: mỗi leaf nối hai spine và hai host.
+\foreach \x in {0.95,2.52,4.08,5.65}%
+  {\draw[OVGray!65] (2.1,0.82)--(\x,1.38);
+   \draw[OVGray!65] (4.5,0.82)--(\x,1.38);
+   \draw[OVGray!65] (\x,1.38)--(\x,1.91);
+   \node[ovswitch] at (\x,1.38){Leaf};
+   \node[ovhost,minimum width=1.05cm] at (\x,1.91){2 host};}
+\node[ovswitch,minimum width=1.2cm] at (2.1,0.82){Spine};
+\node[ovswitch,minimum width=1.2cm] at (4.5,0.82){Spine};
+\node[font=\small\bfseries,text=OVBlue] at (3.3,2.28){8 host -- 6 switch -- 48 nhóm luồng};
+\node[font=\small] at (3.3,2.58){96 tuyến ứng viên -- 10 Mbps/liên kết};
+\node[font=\small] at (3.3,2.89){Mininet -- UDP};
+
+\OVBody{7.04}{0.58}{7.3}{\textcolor{OVBlue}{\textbf{Chức năng}}\\[2pt]
+\textbullet\ Khởi tạo, phát/thu và thu thập dữ liệu.\\
+\textbullet\ Lưu trữ, truy vấn, dự báo nhu cầu.\\
+\textbullet\ Tối ưu tuyến, thực thi, xác minh và đối soát.}
+
+\OVBody{7.04}{1.96}{7.3}{\textcolor{OVBlue}{\textbf{Phi chức năng}}\\[2pt]
+\textbullet\ Chu kỳ 1 giây. Dữ liệu hợp lệ, nhất quán, nhân quả.\\
+\textbullet\ Ổn định, tin cậy, bảo mật, tái lập thực nghiệm.}
+
+\OVPanel{0}{3.37}{14.6}{2.53}{Chỉ tiêu đánh giá}
+% Năm chỉ tiêu: tên và ý nghĩa, không công thức.
+\node[font=\normalsize\bfseries,text=OVBlue] at (1.46,4.25){Goodput};
+\draw[OVBlue!35,line width=0.8pt] (1.06,4.58)--(1.86,4.58);
+\node[font=\small,align=center,text width=2.55cm,anchor=north] at (1.46,4.68){Tốc độ nhận\\ dữ liệu hữu ích.};
+\node[font=\normalsize\bfseries,text=OVBlue] at (4.38,4.25){MLU};
+\draw[OVBlue!35,line width=0.8pt] (3.98,4.58)--(4.78,4.58);
+\node[font=\small,align=center,text width=2.55cm,anchor=north] at (4.38,4.68){Mức sử dụng\\ liên kết lớn nhất.};
+\node[font=\normalsize\bfseries,text=OVBlue] at (7.30,4.25){Delay};
+\draw[OVBlue!35,line width=0.8pt] (6.90,4.58)--(7.70,4.58);
+\node[font=\small,align=center,text width=2.55cm,anchor=north] at (7.30,4.68){Độ trễ truyền tin\\ một chiều.};
+\node[font=\normalsize\bfseries,text=OVBlue] at (10.22,4.25){Loss};
+\draw[OVBlue!35,line width=0.8pt] (9.82,4.58)--(10.62,4.58);
+\node[font=\small,align=center,text width=2.55cm,anchor=north] at (10.22,4.68){Tỷ lệ mất\\ gói tin.};
+\node[font=\normalsize\bfseries,text=OVBlue] at (13.14,4.25){Route Changes};
+\draw[OVBlue!35,line width=0.8pt] (12.74,4.58)--(13.54,4.58);
+\node[font=\small,align=center,text width=2.55cm,anchor=north] at (13.14,4.68){Số lượt đổi tuyến\\ đã xác minh.};
+\draw[OVBlue!25] (2.92,4.0)--(2.92,5.66);
+\draw[OVBlue!25] (5.84,4.0)--(5.84,5.66);
+\draw[OVBlue!25] (8.76,4.0)--(8.76,5.66);
+\draw[OVBlue!25] (11.68,4.0)--(11.68,5.66);
+\end{tikzpicture}
+\end{frame}
+
+% =========================================================
+% SLIDE 5 — KIẾN TRÚC TỔNG THỂ
+% =========================================================
+\begin{frame}[t]{Kiến trúc tổng thể hệ thống}
+\centering
+\vspace*{-2mm}
+\begin{tikzpicture}[x=1cm,y=-1cm]
+\OVBounds
+% Điều phối, 5 phân hệ có cùng kiểu và kích thước.
+\draw[ovpanel] (0,0) rectangle (14.6,0.48);
+\node[font=\small] at (7.3,0.24){\textbf{Runner} \quad Khởi tạo, lập lịch chu kỳ và đối soát};
+\node[ovmodule,minimum height=0.69cm,font=\footnotesize] (ml) at (2.0,1.08){\textbf{ML}\\ Dự báo lưu lượng};
+\node[ovmodule,minimum height=0.69cm,font=\footnotesize] (opt) at (12.6,1.08){\textbf{Optimization}\\ Lựa chọn tuyến};
+\node[ovmodule,minimum height=0.69cm,font=\footnotesize] (data) at (7.3,1.85){\textbf{Data}\\ API -- PostgreSQL};
+\node[ovmodule,minimum height=0.69cm,font=\footnotesize] (net) at (2.0,2.62){\textbf{Network}\\ Phát/thu và đo tải};
+\node[ovmodule,minimum height=0.69cm,font=\footnotesize] (sdn) at (12.6,2.62){\textbf{SDN}\\ Cài luật và xác minh};
+\draw[OVGray,dashed] (2.0,0.48)--(ml.north);
+\draw[OVGray,dashed] (12.6,0.48)--(opt.north);
+\draw[OVGray,dashed] (7.3,0.48)--(data.north);
+\draw[OVGray,dashed] (0.12,0.48)--(0.12,2.62)--(net.west);
+\draw[OVGray,dashed] (14.48,0.48)--(14.48,2.62)--(sdn.east);
+\draw[<->,>=stealth,thick,OVGray] (ml.east)--(4.35,1.08)--(4.35,1.63)--([yshift=2mm]data.west);
+\node[ovlabel] at (4.65,0.83){Snapshot / Forecast};
+\draw[<->,>=stealth,thick,OVGray] (opt.west)--(10.25,1.08)--(10.25,1.63)--([yshift=2mm]data.east);
+\node[ovlabel] at (9.95,0.83){Forecast / Decision};
+\draw[ovarrow] (net.east)--(4.35,2.62)--(4.35,2.07)--([yshift=-2mm]data.west);
+\node[ovlabel] at (4.7,2.42){Demand / Telemetry};
+\draw[<->,>=stealth,thick,OVGray] (sdn.west)--(10.25,2.62)--(10.25,2.07)--([yshift=-2mm]data.east);
+\node[ovlabel] at (9.90,2.42){Routing / ApplyResult};
+\draw[ovarrow] (opt.south)--(sdn.north);
+\node[ovlabel] at (12.6,1.85){ApplyRequest\\qua Runner};
+\draw[<->,>=stealth,thick,OVGray] (net.south)--(2.0,3.19)--(12.6,3.19)--(sdn.south);
+\node[ovlabel] at (7.3,3.19){OpenFlow 1.3: luật và thống kê};
+\draw[ovpanel] (0,3.35) rectangle (14.6,3.8);
+\node[font=\small] at (7.3,3.575){\textbf{Testing / QA} \quad Kiểm thử, xác thực và đánh giá hệ thống \quad {\scriptsize Nét đứt: Runner điều phối}};
+% Chu kỳ: các bước có mũi tên nối và đường phản hồi.
+\OVPanel{0}{3.96}{14.6}{1.94}{Vòng điều khiển trực tuyến -- Chu kỳ 1 giây}
+\foreach \i/\lbl in {0/Đo lường,1/Chốt dữ liệu,2/Dự báo,3/Tối ưu,4/Thực thi,5/Xác minh}{
+  \node[draw=OVBlue!55,fill=white,rounded corners=3pt,font=\small\bfseries,
+    text=OVBlue,minimum width=2.03cm,minimum height=0.56cm,inner sep=2pt]
+    (step\i) at ({1.22+2.432*\i},4.82){\lbl};
+}
+\foreach \i/\j in {0/1,1/2,2/3,3/4,4/5}{
+  \draw[->,>=stealth,OVBlue,line width=0.9pt] (step\i.east)--(step\j.west);
+}
+\draw[->,>=stealth,OVBlue,line width=0.9pt] (step5.south)--(13.38,5.30)--(1.22,5.30)--(step0.south);
+\node[ovlabel,fill=OVLight,font=\scriptsize\bfseries] at (7.3,5.30){Cập nhật trạng thái cho chu kỳ tiếp theo};
+\node[font=\scriptsize,align=center] at (7.3,5.70){Thiếu dữ liệu, quá hạn hoặc mất đồng bộ: giữ nguyên tuyến và ghi nhận nguyên nhân.};
+\end{tikzpicture}
 \end{frame}

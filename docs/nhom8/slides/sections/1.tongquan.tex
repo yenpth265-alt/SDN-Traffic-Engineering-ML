@@ -1,7 +1,36 @@
 \section{Tổng quan}
+
 \begin{frame}{Giới thiệu đề tài và bài toán}
+  \begin{block}{Bài toán}
+    Các nhóm luồng có thể dồn tải lên một số liên kết trong khi các tuyến
+    ứng viên khác vẫn còn dung lượng.
+  \end{block}
+  \begin{itemize}
+    \item Dự báo nhu cầu của mỗi nhóm luồng từ lịch sử gần nhất.
+    \item Dùng MILP chọn tuyến nhằm giảm tải cực đại và hạn chế đổi tuyến.
+    \item Dùng SDN cài luật và kiểm tra tuyến thực tế trước khi ghi kết quả.
+  \end{itemize}
 \end{frame}
+
 \begin{frame}{Phạm vi và yêu cầu hệ thống}
+  \begin{itemize}
+    \item Phòng lab leaf--spine trên Mininet/OVS với 8 host, 6 switch và
+          48 nhóm luồng, mỗi nhóm có 2 tuyến ứng viên.
+    \item H1 chạy theo bin 1 giây, lấy 30 bin lịch sử và dự báo 1 bin.
+          H5 dự báo 5 bin và thuộc phạm vi thực nghiệm.
+    \item Khi đầu vào hoặc thời gian không đủ, giữ tuyến hiện tại và ghi audit.
+  \end{itemize}
 \end{frame}
+
 \begin{frame}{Kiến trúc tổng thể}
+  \begin{block}{Luồng điều phối trực tuyến}
+    \centering\small
+    Snapshot \(\to\) Forecast READY \(\to\) DecisionBatch \(\to\)
+    Apply/Verify \(\to\) Data ACK
+  \end{block}
+  \begin{itemize}
+    \item Network cung cấp lưu lượng và telemetry; Data ghi dữ liệu và kết quả.
+    \item ML dự báo, Optimization chọn tuyến và SDN xác minh trên mặt phẳng dữ liệu.
+    \item Runner điều phối thời gian, theo dõi batch và kết thúc run sau đối soát.
+  \end{itemize}
 \end{frame}

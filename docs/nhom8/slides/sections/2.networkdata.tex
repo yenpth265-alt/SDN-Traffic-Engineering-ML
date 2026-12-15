@@ -57,7 +57,7 @@
 \scriptsize
 \renewcommand{\arraystretch}{1.15}
 \textbf{\small\color{ptNavy}Thành phần và nhịp vận hành}\par\smallskip
-\begin{tabular}{@{}p{0.25\linewidth}p{0.71\linewidth}@{}}
+\begin{tabular}{@{}p{0.25\linewidth}p{\dimexpr\linewidth-0.25\linewidth-2\tabcolsep\relax}@{}}
 \toprule
 \textbf{Topology} & Mininet / Open vSwitch; 48 flows, 96 paths, 32 directed links \\
 \textbf{Nhịp chu kỳ} & Điều phối/thu thập theo bước $\Delta = 1\text{s}$, có giai đoạn warm-up \\
@@ -69,7 +69,7 @@
 
 \medskip
 \textbf{\small\color{ptNavy}Phối hợp liên phân hệ}\par\smallskip
-\begin{tabular}{@{}p{0.25\linewidth}p{0.71\linewidth}@{}}
+\begin{tabular}{@{}p{0.25\linewidth}p{\dimexpr\linewidth-0.25\linewidth-2\tabcolsep\relax}@{}}
 \toprule
 \textbf{Luồng dữ liệu} & Đẩy demand / telemetry tới tầng lưu trữ và đối chiếu tại \texttt{as\_of} \\
 \textbf{Đánh giá} & Cung cấp số liệu/hành vi mạng cho đối chiếu hiệu năng \texttt{M0--M4} \\
@@ -78,5 +78,15 @@
 \end{column}
 \end{columns}
 \end{frame} 
-\begin{frame}{Kết quả Network - Data}
+\begin{frame}{Kết quả Network và Data}
+  \begin{block}{Network: 72/72 lượt hiệu chuẩn S0 hợp lệ}
+    \small Ánh xạ OVS/veth khớp hai đầu 16 liên kết vật lý.
+    Benchmark dùng hiệu chuẩn \texttt{s0-48121157660}.
+  \end{block}
+  \begin{block}{Data: xác nhận được dữ liệu theo từng run}
+    \small PostgreSQL đọc lại đủ 48 dự báo H1 hoặc 240 dự báo H5 ở trạng thái
+    READY. Runner đối soát DecisionBatch với ApplyResult khi kết thúc lượt chạy.
+  \end{block}
+  {\scriptsize\href{https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48121157660}{Hiệu chuẩn S0}
+  \(\cdot\) \href{https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48535224422/job/149112672272}{CI PostgreSQL}}
 \end{frame}

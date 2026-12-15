@@ -56,7 +56,7 @@
 \scriptsize
 \renewcommand{\arraystretch}{1.15}
 \textbf{\small\color{ptNavy}Đầu vào}\par\smallskip
-\begin{tabular}{@{}p{0.2\linewidth}p{0.76\linewidth}@{}}
+\begin{tabular}{@{}p{0.2\linewidth}p{\dimexpr\linewidth-0.2\linewidth-2\tabcolsep\relax}@{}}
 \toprule
 \textbf{Từ ML} & $b_f$: nhu cầu dự báo trung bình (Mbps) của nhóm $f$ trong $H$ giây tới \\
 \textbf{Từ SDN} & $p^{\text{cũ}}_f$: tuyến nhóm $f$ đang dùng; $\mathcal{L}$: các nhóm vừa đổi tuyến trong 10 s (đang khóa) \\
@@ -68,7 +68,7 @@
 
 \medskip
 \textbf{\small\color{ptNavy}Biến quyết định}\par\smallskip
-\begin{tabular}{@{}p{0.2\linewidth}p{0.76\linewidth}@{}}
+\begin{tabular}{@{}p{0.2\linewidth}p{\dimexpr\linewidth-0.2\linewidth-2\tabcolsep\relax}@{}}
 \toprule
 $x_{fp}\in\{0,1\}$ & $=1$ nếu nhóm $f$ được gán tuyến $p$ \hfill (48 nhóm $\times$ 2 tuyến) \\
 $y_f\in\{0,1\}$ & $=1$ nếu nhóm $f$ phải đổi khỏi tuyến hiện tại \\

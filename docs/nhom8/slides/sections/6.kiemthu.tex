@@ -1,7 +1,182 @@
 \section{Kiểm thử và tổng kết}
-\begin{frame}{Phương pháp kiểm thử và thực nghiệm}
+
+\begingroup
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{framesubtitle}{size=\footnotesize,series=\mdseries}
+
+\definecolor{qaNavy}{HTML}{103556}
+\definecolor{qaBlue}{HTML}{27608B}
+\definecolor{qaGreen}{HTML}{08796C}
+\definecolor{qaInk}{HTML}{243B4F}
+\definecolor{qaMuted}{HTML}{465E74}
+\definecolor{qaGrid}{HTML}{D5E2EC}
+\definecolor{qaIce}{HTML}{EEF5FA}
+\definecolor{qaMint}{HTML}{E6F4F0}
+
+\setbeamercolor{qa panel}{bg=qaIce,fg=qaInk}
+\setbeamercolor{qa finding}{bg=qaMint,fg=qaInk}
+
+\newcommand{\qaHeading}[1]{{\normalsize\bfseries\color{qaNavy}#1}\par\smallskip}
+\newcommand{\qaReference}[2]{\par\smallskip{\scriptsize\textcolor{qaMuted}{\href{#1}{#2}}}\par}
+\newcommand{\qaMetric}[3]{%
+  \begin{beamercolorbox}[wd=\linewidth,sep=7pt,rounded=true]{qa panel}
+    {\fontsize{20}{22}\selectfont\bfseries\textcolor{qaNavy}{#1}}\par
+    \vspace{3pt}{\normalsize\bfseries\textcolor{qaNavy}{#2}}\par
+    \vspace{3pt}{\footnotesize #3\strut\par}
+  \end{beamercolorbox}%
+}
+
+\begin{frame}{Kiểm thử và nghiệm thu hệ thống}
+  \framesubtitle{Runner/QA kiểm hợp đồng, vận hành thực tế và hiệu năng}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.315\textwidth}
+      \qaMetric{499}{Ca CI đạt}{475 ca hồi quy và 24 ca PostgreSQL/SDN--PostgreSQL.}
+    \end{column}
+    \begin{column}{.315\textwidth}
+      \qaMetric{2/2}{Pilot native đạt}{TC-I01 chạy H1/M3 trên Mininet, OVS và PostgreSQL.}
+    \end{column}
+    \begin{column}{.315\textwidth}
+      \qaMetric{150/150}{Lượt H1 hợp lệ}{30 lịch, 5 phương án/lịch. Độ phủ packet và fabric: 100\%.}
+    \end{column}
+  \end{columns}
+
+  \medskip
+  \qaHeading{Năm phương án chạy trên cùng một lịch}
+  {\small
+  \setlength{\tabcolsep}{5pt}
+  \renewcommand{\arraystretch}{1.17}
+  \begin{tabular}{@{}l p{.36\linewidth} l p{.45\linewidth}@{}}
+  \textcolor{qaBlue}{\textbf{M0}} & Giữ tuyến ban đầu
+  & \textcolor{qaBlue}{\textbf{M3}} & Random Forest dùng 30 bin lịch sử \\
+  \textcolor{qaBlue}{\textbf{M1}} & Dùng mẫu hợp lệ gần nhất
+  & \textcolor{qaBlue}{\textbf{M4}} & Đọc nhu cầu tương lai từ lịch (Oracle) \\
+  \textcolor{qaBlue}{\textbf{M2}} & Trung bình trượt 5 bin
+  & & \\
+  \end{tabular}\par}
+  \qaReference{https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/blob/6414d6bca59d6fb845b67799a4bed9723c0e907d/docs/reports/pass-system-readiness-2026-12-10.md}{Hồ sơ nghiệm thu H1 và ma trận G5}
+  \speakernote{Phần kiểm thử có ba lớp. Đầu tiên em chạy CI để kiểm phần xử lý riêng và hợp đồng PostgreSQL. Sau đó nhóm chạy hai pilot TC-I01 trên môi trường Mininet và OVS. Khi cả vòng kín chạy được, nhóm đo hiệu năng với 30 lịch, mỗi lịch chạy đủ năm phương án. M0 giữ tuyến, M1 dùng quan sát hợp lệ gần nhất, M2 lấy trung bình năm bin và M3 dùng Random Forest. M4 được đọc nhu cầu tương lai để làm mốc tham chiếu. Việc chạy các phương án trên cùng lịch giúp so sánh theo từng cặp.}
 \end{frame}
-\begin{frame}{Kết quả hiệu năng toàn hệ thống}
+
+\begin{frame}{Pilot H1/M3 đạt ngưỡng thời gian}
+  \framesubtitle{TC-I01 trên Intel Xeon 6975P-C, lịch S1 seed 11}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.62\textwidth}
+      \qaHeading{Ngân sách tối thiểu khi vào Optimization}
+      \vspace{1pt}
+      \begin{tikzpicture}[x=.0093cm,y=.72cm,font=\footnotesize]
+        \path[use as bounding box] (-128,-.38) rectangle (830,3.07);
+        \foreach \m in {0,200,400,600}{
+          \draw[qaGrid] (\m,.32)--(\m,2.33);
+          \node[anchor=north,text=qaMuted] at (\m,.24) {\m};
+        }
+        \draw[qaGrid] (0,.32)--(700,.32);
+        \fill[qaBlue,rounded corners=1pt] (0,1.79) rectangle (537.103,2.16);
+        \fill[qaGreen,rounded corners=1pt] (0,.89) rectangle (630.525,1.26);
+        \draw[qaNavy,densely dashed,line width=.8pt] (400,.32)--(400,2.45);
+        \node[text=qaNavy,font=\footnotesize\bfseries] at (400,2.76) {Ngưỡng 400 ms};
+        \node[anchor=east,text=qaInk,font=\footnotesize\bfseries] at (-14,1.975) {Pilot 1};
+        \node[anchor=east,text=qaInk,font=\footnotesize\bfseries] at (-14,1.075) {Pilot 2};
+        \node[anchor=west,inner xsep=2pt,text=qaBlue,font=\footnotesize\bfseries]
+          at (551,1.975) {537,103 ms};
+        \node[anchor=west,inner xsep=2pt,text=qaGreen,font=\footnotesize\bfseries]
+          at (644,1.075) {630,525 ms};
+      \end{tikzpicture}
+      \par
+    \end{column}
+    \begin{column}{.34\textwidth}
+      \begin{beamercolorbox}[wd=\linewidth,sep=7pt,rounded=true]{qa finding}
+        {\fontsize{18}{20}\selectfont\bfseries\color{qaGreen}330/330}\par
+        \vspace{2pt}{\small\bfseries Tick đạt ngưỡng mỗi pilot}\par
+        \vspace{6pt}{\small Cả hai đạt \texttt{FINALIZED} với \textbf{0 batch pending}.}\par
+      \end{beamercolorbox}
+    \end{column}
+  \end{columns}
+
+  \medskip
+  {\small\textcolor{qaNavy}{\textbf{Vòng điều khiển}}\enspace
+  Snapshot \(\to\) Forecast READY \(\to\) Decision \(\to\) SDN Apply/Verify \(\to\) Data ACK\par}
+  \qaReference{https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48530382984}{Run native 48530382984}
+  \speakernote{H1 dự báo nhu cầu trước một bin, tức một giây. M3 là phương án Random Forest. Hai pilot chạy cùng lịch S1 seed 11. Ở mỗi tick, em kiểm thời gian còn lại ngay lúc vào Optimization. Ngưỡng là 400 mili giây. Lấy giá trị thấp nhất của từng pilot, nhóm thu được 537 phẩy 103 và 630 phẩy 525 mili giây. Cả hai có đủ 330 trên 330 tick đạt ngưỡng. Sau khi SDN xác minh các quyết định và Data xác nhận kết quả, cả hai lượt đều finalized và không còn batch pending.}
 \end{frame}
+
+\begin{frame}{Random Forest giảm đổi tuyến so với M2}
+  \framesubtitle{Benchmark D-04, ghép cặp trên 30 lịch thuộc 5 họ test}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.535\textwidth}
+      \qaHeading{Chênh lệch goodput (kbps)}
+      \vspace{2pt}
+      \begin{tikzpicture}[x=.39cm,y=.76cm,font=\footnotesize]
+        \path[use as bounding box] (-6.2,-.35) rectangle (12.4,2.76);
+        \foreach \x in {-2,0,4,8,12}{
+          \draw[qaGrid] (\x,.45)--(\x,2.54);
+          \node[anchor=north,text=qaMuted] at (\x,.35) {\x};
+        }
+        \draw[qaNavy,densely dashed,line width=.75pt] (0,.45)--(0,2.54);
+        \draw[qaGrid] (-2,.45)--(12,.45);
+        \node[anchor=east,text=qaInk,font=\footnotesize\bfseries] at (-2.5,2.11) {M3--M1};
+        \node[anchor=east,text=qaInk,font=\footnotesize\bfseries] at (-2.5,1.14) {M3--M2};
+        \draw[qaBlue,line width=1.25pt] (-.739,2.11)--(1.704,2.11);
+        \draw[qaBlue,line width=1pt] (-.739,2.00)--(-.739,2.22) (1.704,2.00)--(1.704,2.22);
+        \fill[qaBlue] (.422,2.11) circle[radius=2.25pt];
+        \node[above,text=qaBlue,font=\footnotesize\bfseries] at (2.25,2.25) {+0,42};
+        \draw[qaGreen,line width=1.25pt] (2.022,1.14)--(10.099,1.14);
+        \draw[qaGreen,line width=1pt] (2.022,1.03)--(2.022,1.25) (10.099,1.03)--(10.099,1.25);
+        \fill[qaGreen] (6.061,1.14) circle[radius=2.25pt];
+        \node[above,text=qaGreen,font=\footnotesize\bfseries] at (6.061,1.27) {+6,06};
+      \end{tikzpicture}
+      \par{\footnotesize\textcolor{qaMuted}{Điểm trung bình và khoảng bootstrap 95\% theo họ lịch.}}
+    \end{column}
+    \begin{column}{.435\textwidth}
+      \qaHeading{Các chỉ số còn lại}
+      {\small
+      \setlength{\tabcolsep}{3pt}
+      \renewcommand{\arraystretch}{1.35}
+      \begin{tabular}{@{}lrr@{}}
+      & \textbf{M3--M1} & \textbf{\textcolor{qaGreen}{M3--M2}}\\\hline
+      Mất gói (điểm \%) & $-0{,}0012$ & \textcolor{qaGreen}{\bfseries $-$0,022} \\
+      Đổi tuyến / run & $+0{,}07$ & \textcolor{qaGreen}{\bfseries $-$0,60} \\
+      MLU p95 & $+0{,}000239$ & $+0{,}000419$ \\
+      Trễ p95 (ms) & $-0{,}288$ & $+0{,}166$ \\
+      \end{tabular}\par}
+    \end{column}
+  \end{columns}
+
+  \medskip
+  \begin{beamercolorbox}[wd=\textwidth,sep=6pt,rounded=true]{qa finding}
+    \small\textbf{\textcolor{qaGreen}{So với M2, M3 truyền được nhiều dữ liệu hơn và đổi tuyến ít hơn.}}
+    Cả năm khoảng bootstrap so với M1 đều chứa 0. Với M2, hai khoảng của MLU p95 và trễ p95 cũng chứa 0.
+  \end{beamercolorbox}
+  \qaReference{https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/blob/6414d6bca59d6fb845b67799a4bed9723c0e907d/docs/reports/d04-replacement-2026-12-10.md}{Kết quả D-04 và phương pháp lấy mẫu theo họ lịch}
+  \speakernote{Em dùng bộ D-04 để so sánh Random Forest với hai cách dự báo đơn giản. Mỗi điểm trên đồ thị là chênh lệch goodput trung bình của các cặp chạy cùng lịch. Với M2, Random Forest tăng khoảng 6 phẩy 06 kilobit mỗi giây, giảm 0 phẩy 022 điểm phần trăm mất gói và giảm 0 phẩy 6 lần đổi tuyến mỗi lượt. Với M1, mức chênh goodput gần 0 và cả năm khoảng theo họ đều chứa 0. MLU p95 và trễ p95 cũng chưa có khác biệt rõ khi so với M2.}
+\end{frame}
+
 \begin{frame}{Kết luận và hướng phát triển}
+  \begin{beamercolorbox}[wd=\textwidth,sep=9pt,rounded=true]{qa finding}
+    {\large\bfseries\color{qaGreen} H1 đã đạt \texttt{PASS\_SYSTEM}}\par
+    \vspace{3pt}{\small H1 mặc định trên Intel Xeon 6975P-C, với hiệu chuẩn \texttt{s0-48121157660}.}
+  \end{beamercolorbox}
+
+  \medskip
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.47\textwidth}
+      \qaHeading{Kết quả chính}
+      \small
+      \textbf{Vận hành vòng kín.} Dự báo, tối ưu và xác minh tuyến hoàn tất trong cả hai pilot H1.
+      \par\smallskip
+      \textbf{H5 tiếp tục thử nghiệm.} Trong 30 cặp H5--H1, các khoảng theo họ của goodput, mất gói, MLU p95 và trễ p95 đều chứa 0.
+    \end{column}
+    \begin{column}{.48\textwidth}
+      \qaHeading{Hướng phát triển}
+      \small
+      \begin{enumerate}
+        \setlength{\itemsep}{3pt}
+        \item Thêm họ lịch độc lập và lặp lại benchmark.
+        \item Kiểm lại ngưỡng 400 ms và hành vi giữ tuyến khi đổi CPU hoặc model.
+        \item Đo H5 theo từng loại tải trước khi xem xét đổi horizon mặc định.
+      \end{enumerate}
+    \end{column}
+  \end{columns}
+  \qaReference{https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/blob/6414d6bca59d6fb845b67799a4bed9723c0e907d/docs/reports/pass-system-readiness-2026-12-10.md}{Hồ sơ ký \texttt{PASS\_SYSTEM}}
+  \speakernote{Nhóm đã vận hành và nghiệm thu được vòng điều khiển H1 mặc định trên Xeon 6975P-C. Kết quả D-04 cho thấy Random Forest có thể giảm đổi tuyến khi so với trung bình trượt. Với H5, bốn chỉ số mạng chính chưa cho thấy cải thiện ổn định theo họ lịch, nên nhóm tiếp tục dùng H1 mặc định. Nếu làm tiếp, em sẽ tăng số họ test, chạy lặp benchmark và kiểm lại ngưỡng 400 mili giây khi đổi CPU hoặc model. Với H5, em sẽ xem mức ảnh hưởng theo từng loại tải trước khi đề xuất dùng làm mặc định.}
 \end{frame}
+\endgroup

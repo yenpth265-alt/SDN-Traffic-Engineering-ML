@@ -1,0 +1,144 @@
+\chapter{Đặc tả kiến trúc dữ liệu và tham số cấu hình hệ thống}
+\label{app:data}
+
+\section{Các lớp dữ liệu và khóa truy vết}
+
+PostgreSQL lưu dữ liệu có cấu trúc và cung cấp read-back cho Runner/QA. Network phát sinh demand thực thi và telemetry; SDN sở hữu trạng thái tuyến quan sát được; ML xuất dự báo; Optimization lập phương án. Runner điều phối vòng đời và Data kiểm tra, lưu trữ, xác nhận các bản ghi theo hợp đồng \cite{nhom8sql,nhom8test}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Các nhóm bảng và khóa truy vết chính}
+\begin{tabularx}{\textwidth}{@{}P{2.4cm}Y Y@{}}
+\toprule
+Lớp & Bảng tiêu biểu & Khóa và yêu cầu đối soát \\
+\midrule
+Topology & \texttt{topologies}, \texttt{topology\_nodes}, \texttt{links}, \texttt{flow\_groups}, \texttt{candidate\_paths}, \texttt{path\_links} & Version và hash topology; tuyến phải thuộc đúng nhóm, liên kết nằm trong catalog. \\
+Lịch và lượt chạy & \texttt{split\_assignments}, \texttt{schedules}, \texttt{demand\_plan}, \texttt{runs} & \texttt{schedule\_id}, họ lịch, seed và \texttt{run\_id}; khóa cấu hình qua manifest. \\
+Đo và quan sát & \texttt{demand\_observations}, \texttt{traffic\_actual}, \texttt{link\_samples}, \texttt{snapshots} & Cùng run, đối tượng đo và timestamp/bin; cửa sổ lịch sử chỉ lấy dữ liệu khả dụng trước cutoff. \\
+Dự báo & \texttt{forecast\_batches}, \texttt{predictions} & Batch gắn snapshot và model; một dự báo cho mỗi nhóm/bin; đọc lại $48H$ dòng khi READY. \\
+Điều phối & \texttt{control\_ticks}, \texttt{decision\_batches}, \texttt{routing\_decisions}, \texttt{routing\_versions}, \texttt{routing\_state}, \texttt{routing\_history}, \texttt{events} & Liên kết tick, batch và routing version; đối chiếu trạng thái thực, ACK và lịch sử chuyển tuyến. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Trật tự công bố và bất biến}
+
+\begin{enumerate}[leftmargin=*]
+\item Network gửi demand và telemetry có timestamp. SDN tạo Snapshot gắn với run, cutoff, topology và routing version. Với H1, lịch sử đủ gồm 30 bin trước cutoff, mỗi bin có 48 nhóm luồng.
+\item Data ghi ForecastBatch và các prediction liên quan. Chỉ batch đủ dòng, đúng cửa sổ và có thể read-back mới có trạng thái READY. H1 tương ứng 48 dòng, H5 tương ứng 240 dòng.
+\item Runner lưu DecisionBatch trước khi gửi ApplyRequest cho SDN. SDN công bố RoutingState đã đối soát trước ApplyResult. Kết quả mỗi batch ghi đủ nhóm luồng; chỉ những thay đổi đã xác minh mới được tính vào số đổi tuyến.
+\item Khi ACK chưa rõ, đọc lại bằng cùng định danh. Replay cùng khóa và nội dung giữ tính lặp an toàn; xung đột nội dung hoặc routing version chặn thực thi. Version giữ nguyên nếu tuyến thực giữ nguyên.
+\end{enumerate}
+
+\clearpage
+\section{Các tham số khóa và đơn vị}
+
+\begin{table}[H]
+\centering\small
+\caption{Thông số cấu hình và nghiệm thu H1}
+\begin{tabularx}{\textwidth}{@{}P{3.15cm}P{3.15cm}Y@{}}
+\toprule
+Nhóm & Giá trị & Ý nghĩa \\
+\midrule
+Đo và thu thập & $\Delta t=1$~s; 60/360/10~s & Bin lấy mẫu; warm-up, thời lượng đo và drain theo profile. Hạn từng gói trong validator là 0,5~s. \\
+Dự báo & $L=30$, $H=1$, $W=5$, $\epsilon=0$ & Lịch sử H1, horizon, cửa sổ M2 và hiệu chỉnh dự báo. H5 dùng deployment thực nghiệm. \\
+Kích hoạt và chống dao động & $TH=0{,}85$, $N=3$, $h=0{,}05$ & Tải cực đại trên ngưỡng trong ba tick liên tiếp; chênh objective tối thiểu để đổi tuyến. \\
+Giới hạn đổi tuyến & $T_{\rm hold}=10$~s, $B=4$, $\lambda=0{,}01$ & Hold-down, ngân sách nhóm được đổi trong batch và trọng số phạt. \\
+Mô hình tải & $C_e$ theo catalog; $k_e$ theo S0 & Mbps mỗi liên kết có hướng; cấu hình mặc định $C_e=100$~Mbps khi thiếu giá trị theo liên kết. Hiệu chuẩn \texttt{s0-48121157660} dùng $k_e=1{,}042$ cho các hướng fabric đã cấu hình. \\
+Thời gian Online & 200~ms solve, 200~ms apply guard & Ngân sách cấu hình của Optimization. Gate H1 kiểm còn ít nhất 400~ms lúc vào Optimization trên host đã ký. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Các tham số được lấy từ \path{configs/network}, \path{configs/ml/selected.yaml}, \path{configs/optimization/optimization.yaml} và manifest runtime. Manifest hiệu lực cùng hash model, topology và hiệu chuẩn là căn cứ cho một lượt chạy cụ thể \cite{nhom8config,nhom8release}.
+
+\chapter{Mô hình toán học của bài toán tối ưu MILP}
+\label{app:milp}
+
+\section{Đầu vào và biến quyết định}
+
+Với một tick đủ điều kiện, gọi $F$ là tập nhóm luồng, $P_f$ là tập tuyến ứng viên của $f$, $E$ là tập liên kết có hướng và $F_{\rm lock}$ là tập luồng đang hold-down. $p_f^0$ là tuyến hiện tại đã đọc từ RoutingState. $a_{fpe}\in\{0,1\}$ cho biết tuyến $p$ của $f$ có đi qua $e$; $C_e>0$ là dung lượng và $k_e$ là hệ số hiệu chuẩn. Tải đầu vào của nhóm $f$ là trung bình trên horizon:
+\[
+ b_f=\frac{1}{H}\sum_{j=0}^{H-1}\widehat d_{f,k+j}
+ \quad\text{(Mbps).}
+\]
+Dự báo đầu vào lấy từ ForecastBatch READY. Nếu cấu hình có hiệu chỉnh $\epsilon$, giá trị đã được xử lý tại ML trước khi xuất batch.
+
+$x_{fp}=1$ nếu chọn tuyến $p$ cho $f$; $y_f=1$ nếu tuyến chọn khác tuyến hiện tại. $U$ là cận trên chung của tỷ lệ tải liên kết. Mã nguồn khai báo $U$ liên tục, không âm \cite{nhom8model}.
+
+\section{Hàm mục tiêu và các ràng buộc}
+
+\begin{align}
+ \min_{x,y,U}\quad J &=
+ U+\frac{\lambda}{|F|}\sum_{f\in F} y_f ,
+ \label{eq:nhom8-milp-objective}\\
+ \text{với}\quad
+ \sum_{p\in P_f}x_{fp} &= 1 && \forall f\in F,\\
+ y_f &= 1-x_{f,p_f^0} && \forall f\in F,\\
+ \sum_{f\in F} y_f &\le B,\\
+ x_{f,p_f^0} &= 1 && \forall f\in F_{\rm lock},\\
+ k_e\sum_{f\in F}\sum_{p\in P_f}
+ b_f a_{fpe}x_{fp} &\le C_e U && \forall e\in E,\\
+ x_{fp},\,y_f &\in\{0,1\} && \forall f\in F,\ p\in P_f,\qquad U\ge0.
+\end{align}
+
+Mỗi luồng đi theo đúng một tuyến ứng viên. Chi phí đổi tuyến được chuẩn hóa theo $|F|$. Ràng buộc tải khiến $U$ đại diện cho tỷ lệ tải lớn nhất được tối thiểu hóa, do đó $U>1$ vẫn biểu thị được một tình huống quá tải trong nghiệm.
+
+\clearpage
+\section{Kích hoạt, nghiệm khả thi và áp dụng}
+
+Từ tuyến hiện thời, Planner tính $U_{\rm old}$ và $J_{\rm old}=U_{\rm old}$. Runner xét tải fabric đo được vượt $TH$ trong $N$ tick liên tiếp. Sau khi nhận dự báo, Planner chỉ gọi PuLP/CBC nếu $U_{\rm old}>TH$ và $B>0$. Trước khi phát yêu cầu áp dụng, hệ thống kiểm lại lựa chọn tuyến, ngân sách đổi, hold-down, giá trị mục tiêu và quỹ thời gian. Phương án phải đổi ít nhất một luồng và đạt $J_{\rm old}-J_{\rm new}\ge h$. Nếu không đạt mức cải thiện, bộ điều phối xuất \texttt{NO\_IMPROVEMENT}. Với nghiệm khả thi chưa chứng minh tối ưu, chính sách D-07 yêu cầu bật \texttt{accept\_feasible}, đủ bằng chứng khả thi và thời gian áp dụng, đồng thời đạt giới hạn gap nếu có cấu hình. Trường hợp bị từ chối giữ tuyến và ghi lý do. SDN xác minh kết quả thực tế trước khi Runner kết thúc đối soát \cite{nhom8model,nhom8test,nhom8release}.
+
+\paragraph{Ví dụ minh họa ngưỡng áp dụng.}
+Với $|F|=48$ và $\lambda=0{,}01$, phương án giảm tỷ lệ tải lớn nhất từ $0{,}93$ xuống $0{,}86$ bằng hai lượt đổi có $J_{\rm new}=0{,}86+0{,}01\times 2/48\approx0{,}86042$. Mức cải thiện xấp xỉ $0{,}06958$ đạt $h=0{,}05$. Phương án vẫn phải qua hậu kiểm ràng buộc, routing version và deadline trước khi phát ApplyRequest. Các giá trị trong ví dụ được chọn để minh họa phép tính.
+
+\chapter{Kế hoạch và kịch bản kiểm thử hệ thống}
+\label{app:tests}
+
+\section{Luồng kiểm thử và tiêu chí đóng}
+
+Runner/QA khóa SHA, hash của cấu hình, model và lịch, CPU, hiệu chuẩn, case ID và expected trước khi chạy. Trình tự được tổ chức theo G1 hợp đồng/SQL, G2 launcher và Network/S0, G3 dữ liệu nhân quả và ML, G4 điều phối và khôi phục, G5 benchmark, G6 phân tích và ký. Mỗi hồ sơ ghi actual, mục tiêu kiểm, run/attempt, mức bằng chứng, log/artifact, verdict và kết quả retest nếu có. \texttt{PASS\_SYSTEM} yêu cầu đủ mức bằng chứng của các ca bắt buộc, hết blocker/major trong phạm vi và phê duyệt cho đúng SHA/profile \cite{nhom8test,nhom8release}.
+
+\section{Kịch bản và bằng chứng cần thu}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Ca kiểm thử trọng tâm và điều kiện đạt}
+\begin{tabularx}{\textwidth}{@{}P{2.05cm}Y Y@{}}
+\toprule
+Ca / nhóm & Thao tác và kết quả mong đợi & Bằng chứng tối thiểu \\
+\midrule
+TC-I01 & Chạy H1/M3 native: đủ lịch sử L30, đi qua Snapshot, Forecast, Decision, Apply và read-back; ít nhất 400~ms còn lại lúc vào Optimization; \texttt{FINALIZED} và 0 pending. & Manifest, audit tick, Forecast READY, batch, probe OVS, SQL/ACK, trạng thái terminal. \\
+TC-I06 & Nạp deployment H5 thật và kiểm đủ 240 prediction READY của cùng snapshot. & Log CI PostgreSQL, định danh batch và số dòng đọc lại. \\
+TC-S01X & Kiểm P1/P2 qua OVS, traffic thực và các trường hợp chiều ngược, nhóm ngoài batch. & Rule dump/counter, probe và tuyến quan sát. \\
+F01/F03 & Thiếu hoặc stale input: tick bị chặn trước thực thi; giữ tuyến và ghi nguyên nhân. & Audit skip, DB read-back, bằng chứng không có Apply từ dữ liệu không hợp lệ. \\
+F05/F08 & Gây timeout Forecast hoặc solver: giữ tuyến ở nhánh không có phương án hợp lệ; kiểm riêng nhánh incumbent theo D-07. & Audit timeout/fallback, kết quả batch, trace regression của incumbent. \\
+F09--F12 và restart & Tiêm lỗi verify/ghi, kiểm rollback, reconcile và restart khi Apply đang pending. & Journal trước/sau restart; routing version, read-back, trạng thái từng luồng và 0 pending sau drain. \\
+G5/G6 & Chạy đủ M0--M4 trong mỗi khối; kiểm dữ liệu thô và ghép theo lịch để phân tích. & Manifest 30 khối, 150 lượt VALID, độ phủ packet/fabric, báo cáo và bảng chênh theo cặp. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Kế hoạch và danh mục ca đầy đủ trong repo bao gồm preflight, replay/ACK, deadline, mất dữ liệu, lỗi inference và đối soát trạng thái. Mức chứng cứ live, PostgreSQL và regression được ghi theo từng ca trong hồ sơ release \cite{nhom8test,nhom8release}.
+
+\chapter{Tài nguyên mã nguồn và minh chứng thực nghiệm}
+\label{app:evidence}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Điểm truy cập mã nguồn và minh chứng}
+\begin{tabularx}{\textwidth}{@{}P{3.55cm}Y@{}}
+\toprule
+Tài nguyên & Vị trí / minh chứng \\
+\midrule
+Mã báo cáo và slide & \href{https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/tree/f13a169d30bc32a65c8a0859c72b00968e187335/docs/nhom8}{Nhánh tài liệu Nhóm 8 tại f13a169d}. \\
+Mã tích hợp nghiệm thu & \href{https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/commit/bf6f98c4fda2d31cf696fa52327818b4010826c9}{SHA release bf6f98c}; manifest và tiêu chí trong \texttt{testing/baselines/2026\_11\_30}. \\
+CI hợp đồng / PostgreSQL & \href{https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48535224422/job/149112672272}{Log CI trên SHA release, 499 ca đạt}. \\
+Pilot H1/M3 và S0 & \href{https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48530382984}{Hai pilot TC-I01, run 48530382984}; \href{https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/actions/runs/48121157660}{S0, run 48121157660}. \\
+Benchmark G5/G6 & \href{https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/pull/58}{Tổng hợp G5, PR \#58}; \href{https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/pull/59}{Phân tích G6, PR \#59}. \\
+Benchmark D-04 & \href{https://github.com/yenpth265-alt/SDN-Traffic-Engineering-ML/blob/6414d6bca59d6fb845b67799a4bed9723c0e907d/docs/reports/d04-replacement-2026-12-10.md}{Hồ sơ D-04 với provenance, phân tích theo họ và manifest artifact}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Để đối chiếu một kết quả, chọn đúng SHA và profile, tìm lịch qua \texttt{schedule\_id}, xác định GitHub Actions run/attempt cùng hash artifact. Tải dữ liệu thô và tóm tắt của cùng lượt rồi chạy \path{testing.scripts.validate_results} với hạn gói 0,5~s theo manifest. Kiểm lại verdict, độ phủ, khóa ghép và chỉ số. Khi cần lưu lâu hơn thời hạn artifact của GitHub Actions, lưu ZIP cùng SHA-256 và manifest \cite{nhom8test,nhom8release}.

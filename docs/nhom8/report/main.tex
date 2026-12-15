@@ -1,8 +1,7 @@
-\documentclass[12pt,a4paper]{report}
-\usepackage{fontspec}
-\setmainfont{Times New Roman}
-\setsansfont{Arial}
-\setmonofont{Consolas}
+% !TEX program = pdflatex
+\documentclass[10pt,a4paper]{report}
+\usepackage[T5]{fontenc}
+\usepackage[utf8]{inputenc}
 \usepackage[vietnamese]{babel}
 \usepackage[most]{tcolorbox}
 \usepackage{parskip}
@@ -13,7 +12,7 @@
 \usepackage{fancyhdr}
 \usepackage{url}
 \usepackage{cite}
-\usepackage{caption}
+\usepackage[font=small]{caption}
 \usepackage{etoolbox}
 \usepackage{tabularx}
 \usepackage{authblk}
@@ -46,7 +45,7 @@
 \pagestyle{fancy}
 \fancyhf{}
 \lhead{\footnotesize Khoa Toán - Tin | Đại học Bách khoa Hà Nội}
-\lfoot{\footnotesize Tối ưu hóa điều phối lưu lượng mạng SDN bằng ML}
+\lfoot{\footnotesize Tối ưu hóa điều phối lưu lượng mạng SDN bằng ML (ML-Driven Traffic Engineering for SDN Networks)}
 \rfoot{\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
 \renewcommand{\footrulewidth}{0.4pt}
@@ -58,19 +57,19 @@
 \begin{titlepage}
     \AddToShipoutPicture*{\vekhung}
 \begin{center}
-    \vspace*{6pt}
+    \vspace*{4.5pt}
     \textbf{\Large ĐẠI HỌC BÁCH KHOA HÀ NỘI} \\
     \vspace{6pt}
     \textbf{\large Khoa Toán - Tin} \\
     \vspace{10pt}
     % Nếu chưa tải LogoHUST.png lên Overleaf, dùng ô giữ chỗ để tránh lỗi biên dịch.
     \IfFileExists{LogoHUST.png}{
-        \includegraphics[height=3.4cm]{LogoHUST.png}
+        \includegraphics[height=7.22cm]{LogoHUST.png}
     }{
         \fbox{\parbox[c][2.0cm][c]{3.0cm}{\centering\small Logo HUST}}
     } \\
     \vspace{20pt}
-    \textbf{\huge Báo cáo Bài tập lớn} \\
+    \textbf{\LARGE BÁO CÁO BÀI TẬP LỚN} \\
     \vspace{12pt}
     \textbf{\huge HỆ THỐNG \& MẠNG MÁY TÍNH} \\
     \vspace{6pt}
@@ -83,22 +82,22 @@
     \textbf{\Large (ML-Driven Traffic Engineering for SDN Networks)} \\
     \vspace{18pt}
     \renewcommand{\arraystretch}{1.4}
-    \begin{tabularx}{0.86\textwidth}{@{}lX@{}}
+    \makebox[0.724\textwidth][l]{\begin{minipage}{0.74\textwidth}
+    \noindent\begin{tabular}{@{}p{4.77cm}l@{}}
         \textbf{Giảng viên hướng dẫn:} & TS. Ngô Thị Hiền \\
         \textbf{Mã lớp học:} & 174386 \\
         \textbf{Nhóm sinh viên thực hiện:} & Nhóm 8 \\
-    \end{tabularx} \\
-    \vspace{6pt}
-    {\small
-    \begin{tabularx}{0.92\textwidth}{@{}l l l X@{}}
+    \end{tabular}
+    \par\vspace{6pt}
+    \noindent\begin{tabular}{@{}p{0.20cm}p{3.04cm}p{2.40cm}l@{}}
         1 & Phan Thị Hải Yến & 202419124 & Hệ thống thông tin quản lý 01 \\
         2 & Trần Quang Đăng & 202419039 & Hệ thống thông tin quản lý 02 \\
         3 & Nguyễn Đức Thành & 202419099 & Hệ thống thông tin quản lý 02 \\
         4 & Hồ Thị Trang Uyên & 202419118 & Hệ thống thông tin quản lý 01 \\
         5 & Nguyễn Hồng Vân & 202419119 & Hệ thống thông tin quản lý 02 \\
         6 & Phạm Thùy An & 202419023 & Hệ thống thông tin quản lý 01 \\
-    \end{tabularx}
-    } \\
+    \end{tabular}
+    \end{minipage}} \\
     \vspace{18pt}
     \textbf{\large Hà Nội, Tháng 11 2026}
 \end{center}
@@ -158,7 +157,9 @@ Nhóm xin chân thành cảm ơn TS. Ngô Thị Hiền đã hướng dẫn và h
 \chapter*{Kết luận và hướng phát triển}
 \phantomsection
 \addcontentsline{toc}{chapter}{Kết luận và hướng phát triển}
-% Bo sung ket luan sau khi co so lieu thuc nghiem.
+Nhóm triển khai và nghiệm thu vòng điều phối SDN gồm thu thập dữ liệu, dự báo Random Forest, chọn tuyến bằng MILP và xác minh bằng OVS. Hai pilot release đạt 330/330 tick theo ngưỡng thời gian đã khóa, cùng 499 ca CI đạt. Benchmark H1 cung cấp 150 lượt hợp lệ để đối chiếu các phương pháp trên cùng lịch. Kết quả cho thấy goodput của M3 gần các phương pháp đối chứng, với mức đổi tuyến phụ thuộc đối chứng và bộ lịch \cite{nhom8g6,nhom8release}.
+
+Hướng tiếp theo là mở rộng số họ lịch test, kiểm tra độ ổn định qua nhiều lượt lặp và xác nhận timing khi thay môi trường hoặc model. H1 là cấu hình mặc định đã ký, còn H5 tiếp tục được đánh giá trong phạm vi thực nghiệm \cite{nhom8d04}.
 
 \clearpage
 \phantomsection
@@ -167,10 +168,8 @@ Nhóm xin chân thành cảm ơn TS. Ngô Thị Hiền đã hướng dẫn và h
 \bibliography{references}
 
 \appendix
-\clearpage
-\chapter*{Phụ lục A: Phân công công việc và đánh giá thành viên}
-\phantomsection
-\addcontentsline{toc}{chapter}{Phụ lục A: Phân công công việc và đánh giá thành viên}
+\input{Phu_luc_A_D}
+\chapter{Phân công công việc và đánh giá thành viên}
 \label{phuluca}
 
 

@@ -1,0 +1,81 @@
+\subsection{Môi trường và cấu hình thực nghiệm}
+
+Hệ thống chạy trong phòng lab Mininet với Open vSwitch và bộ điều khiển OpenFlow. PostgreSQL lưu lịch chạy, số đo và trạng thái định tuyến. Topology leaf--spine v1.0 có 4 switch biên, 2 switch lõi, 8 host, 48 nhóm luồng có hướng và 2 tuyến ứng viên cho mỗi nhóm. Hồ sơ nghiệm thu H1 ngày 10/12/2026 khóa Intel Xeon 6975P-C, bản hiệu chuẩn \texttt{s0-48121157660} và ngưỡng còn ít nhất 400~ms tại thời điểm vào Optimization \cite{nhom8release}. Các tham số và vai trò của từng nguồn dữ liệu được trình bày ở Phụ lục~\ref{app:data}.
+
+\subsection{Các kịch bản lưu lượng và quy trình thực nghiệm}
+
+Ma trận G5 gồm sáu kịch bản S1, S2a, S2b, S3, S4, S5 và năm seed test 16--20. Mỗi khối ứng với một lịch; năm phương pháp M0--M4 chạy với cùng lịch, topology, hiệu chuẩn và điều kiện thực thi. Một lượt bắt đầu bằng kiểm tra cấu hình, khởi tạo tuyến và probe, qua 60~s warm-up, 360~s đo và drain. H1 lấy lịch sử $L=30$ bin với $\Delta t=1$~s; trong 360 bin đo, 30 bin đầu tạo lịch sử và còn 330 tick đủ điều kiện thời gian. Tick thiếu đầu vào được ghi audit và bỏ qua theo chính sách. Runner khóa manifest, đối soát quyết định với kết quả áp dụng, kết thúc ở \texttt{FINALIZED}, rồi đối chiếu chỉ số với dữ liệu thô \cite{nhom8test,nhom8g6}.
+
+Bộ D-04 thay thế gồm 120 lịch thuộc 20 họ đã gán split trước khi tạo cửa sổ. Tập test gồm 30 lịch thuộc năm họ. Thí nghiệm D-04 dùng deployment riêng, chạy lại ma trận H1 và thêm 30 cặp M3-H5/M3-H1 trên cùng VM để đánh giá horizon \cite{nhom8d04}.
+
+\subsection{Các phương pháp đối chứng}
+
+\begin{table}[htbp]
+\centering
+\caption{Năm phương pháp trong mỗi khối thực nghiệm H1}
+\label{tab:nhom8-methods}
+\begin{tabularx}{\textwidth}{@{}llY@{}}
+\toprule
+Mã & Phương pháp & Nguồn nhu cầu và cách chọn tuyến \\
+\midrule
+M0 & Static & Giữ tuyến khởi tạo và tiếp tục đo packet/telemetry. \\
+M1 & Persistence & Dùng nhu cầu hợp lệ gần nhất làm dự báo. \\
+M2 & Moving average & Dùng trung bình trượt $W=5$ bin. \\
+M3 & Random Forest & Dùng RF với lịch sử L30; cấu hình H1 dự báo một bước. \\
+M4 & Oracle & Đọc nhu cầu tương lai từ lịch đã khóa để làm mốc tham chiếu. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+M1--M4 dùng cùng lõi Optimization/SDN và các ràng buộc điều phối. Chỉ M4 được đọc nhu cầu tương lai. H1 và H5 là hai cấu hình horizon, lần lượt dự báo 1 và 5 bin, còn M0--M4 là các phương pháp đối chứng \cite{nhom8test}.
+
+\subsection{Các chỉ tiêu và phương pháp đánh giá}
+
+Gọi $S$ là tập gói gửi thành công trong cửa sổ đo và $R$ là tập gói thuộc $S$ nhận duy nhất trong hạn 0,5~s của từng gói. Với thời lượng đo $T$ tính bằng giây và $b_i$ là byte dữ liệu nhận của gói $i$, các chỉ số chính là
+\[
+  \text{Goodput}=\frac{8\sum_{i\in R} b_i}{10^6 T}\,\text{Mbps},
+  \qquad
+  \text{Loss}=100\frac{|S|-|R|}{|S|}\,\%.
+\]
+Khi $S$ rỗng, loss được ghi N/A. Gói gửi trong warm-up không thuộc tập đo; gói gửi trong kỳ đo vẫn có thể được ghi nhận ở drain nếu còn hạn. Các chỉ số còn lại gồm p95 độ trễ của gói hợp lệ, p95 của mức sử dụng lớn nhất trên các liên kết fabric theo bin và số thay đổi tuyến đã xác minh.
+
+So sánh bằng hiệu từng cặp trên cùng lịch rồi lấy trung bình theo lịch. Loss chênh lệch tính theo điểm phần trăm. Với D-04, phân tích độ nhạy lấy lại mẫu theo năm họ test, vì sáu biến thể trong một họ có chung nguồn sinh. Mỗi lượt phải được validator xác nhận \texttt{VALID} trước khi đưa vào tổng hợp \cite{nhom8test,nhom8d04}.
+
+\section{Kết quả thực nghiệm và đánh giá}
+\label{sec:ket-qua-thuc-nghiem}
+\subsection{Kết quả kiểm tra và hiệu chuẩn môi trường mạng}
+
+S0 có 72/72 lượt tải thấp hợp lệ và xác minh cổng OVS/veth ở hai đầu của 16 liên kết vật lý. Hiệu chuẩn \texttt{s0-48121157660} được khóa cho benchmark. Hai pilot native TC-I01 của hồ sơ release đều đạt 330/330 tick có ít nhất 400~ms còn lại khi vào Optimization. Mức thấp nhất ở hai pilot là 537,103 và 630,525~ms; cả hai kết thúc \texttt{FINALIZED} với 0 mục pending \cite{nhom8release}.
+
+\subsection{Kết quả đánh giá các mô hình dự báo lưu lượng}
+
+Hai model RF trên D-04 được huấn luyện với cùng quy trình tạo cửa sổ L30. Đánh giá ngoại tuyến trên tập test cho MAE H1 của RF và Persistence lần lượt là 0,007411 và 0,004776~Mbps. Với H5, hai giá trị là 0,011621 và 0,009850~Mbps. Persistence có MAE thấp hơn RF ở cả hai horizon trong tập test này. MAE đo sai số nhu cầu; hiệu quả định tuyến được kiểm riêng bằng các lượt native dưới đây \cite{nhom8d04}.
+
+\subsection{Kết quả tối ưu hóa và điều phối lưu lượng mạng}
+
+CI trên SHA release đạt 499 ca gồm 475 hồi quy, 21 PostgreSQL và 3 tích hợp SDN--PostgreSQL. Hồ sơ nghiệm thu còn có probe OVS cho tuyến P1/P2 và ca restart khi journal Apply còn pending; ca restart kết thúc với một batch đã áp dụng và 0 pending. Ma trận G5 ban đầu thu đủ 30 khối, 150/150 lượt hợp lệ, độ phủ packet và fabric đều 100\% \cite{nhom8g6,nhom8release}.
+
+\subsection{So sánh hiệu quả giữa các phương án}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Chênh lệch trung bình trên 30 cặp lịch của benchmark H1 ban đầu}
+\label{tab:nhom8-g6}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+So sánh & Goodput & Loss & MLU p95 & Trễ p95 & Đổi tuyến \\
+ & (Mbps) & (điểm \%) & (tỷ lệ) & (ms) & (lượt/run) \\
+\midrule
+M3 $-$ M1 & $-0{,}005$ & $+0{,}008$ & $+0{,}00156$ & $+0{,}234$ & $-3{,}633$ \\
+M3 $-$ M2 & $+0{,}041$ & $-0{,}089$ & $+0{,}00027$ & $+0{,}753$ & $-0{,}333$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Trong benchmark ban đầu (Bảng~\ref{tab:nhom8-g6}), goodput của M3 gần M1 và M2. M3 giảm trung bình 3,633 lượt đổi tuyến mỗi run so với M1; phần lớn chênh lệch goodput với M2 tập trung ở S5. Các lịch cũ thiếu mã họ từ nguồn sinh, nên kết quả này mô tả tập đã chạy \cite{nhom8g6}.
+
+Ở D-04, M3-H1 so với M2-H1 tăng 0,006061~Mbps goodput, giảm 0,022131 điểm phần trăm loss và giảm 0,6 lượt đổi tuyến/run. Với M1, khoảng bootstrap theo họ chứa 0 ở cả năm chỉ số. Với M2, khoảng của MLU p95 và trễ p95 cũng chứa 0. M3-H5 so với M3-H1 chênh $-0{,}000777$~Mbps goodput, $+0{,}002960$ điểm phần trăm loss, $+0{,}000327$ MLU p95 và $-0{,}020765$~ms trễ p95; khoảng theo họ chứa 0 cho cả bốn chỉ số \cite{nhom8d04}.
+
+\subsection{Thảo luận kết quả và những hạn chế}
+
+Hồ sơ ký \texttt{PASS\_SYSTEM} áp dụng cho H1 mặc định trên Xeon 6975P-C và profile đã khóa. Benchmark cung cấp bằng chứng về vận hành vòng kín và mô tả mức đánh đổi giữa goodput, mất gói, tải fabric, độ trễ và số lần đổi tuyến. Tập D-04 có năm họ test, nên các khoảng theo họ phản ánh độ nhạy trong phạm vi mẫu này. Nhóm duy trì H1 làm mặc định và H5 ở phạm vi thực nghiệm. Mở rộng sang CPU khác hoặc thay deployment mặc định cần kiểm lại timing, đường fallback và khả năng tái lập trên đúng profile \cite{nhom8release,nhom8d04}.

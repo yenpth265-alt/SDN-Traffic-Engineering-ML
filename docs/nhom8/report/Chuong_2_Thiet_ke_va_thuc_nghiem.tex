@@ -335,7 +335,7 @@ Quy trình tại Hình~\ref{fig:sdn23-online} gồm sáu bước:
 \item \textbf{Đồng bộ kết quả.} SDN công bố RoutingState trước ApplyResult đủ 48 nhóm. Runner đọc lại và đối soát các mục chờ. Nhóm không đổi tuyến được ghi KEPT; không tăng routing version khi trạng thái chuyển tiếp không đổi.
 \end{enumerate}
 
-Các tham số chính được tổng hợp tại Bảng~\ref{tab:sdn23-control}. Hysteresis sử dụng chênh lệch tuyệt đối $J_{\mathrm{cũ}}-J_{\mathrm{mới}}\ge h$; $h=0{,}05$ không biểu thị tỷ lệ cải thiện 5\%. Hệ số $k_e$ quy đổi tải liên kết, $\epsilon$ hiệu chỉnh dự báo, còn $\lambda$ phạt số nhóm đổi tuyến.
+Các tham số chính được tổng hợp tại Bảng~\ref{tab:sdn23-control}. Hysteresis sử dụng chênh lệch tuyệt đối $J_{\text{cũ}}-J_{\text{mới}}\ge h$; $h=0{,}05$ không biểu thị tỷ lệ cải thiện 5\%. Hệ số $k_e$ quy đổi tải liên kết, $\epsilon$ hiệu chỉnh dự báo, còn $\lambda$ phạt số nhóm đổi tuyến.
 \begin{table}[H]
 \centering
 \caption{Các tham số của cấu hình điều khiển chính.}
@@ -404,15 +404,4 @@ Data nhận DecisionBatch trước thực thi và RoutingState trước ApplyRes
 
 \section{Tổ chức thực nghiệm}
 \label{sec:to-chuc-thuc-nghiem}
-\subsection{Môi trường và cấu hình thực nghiệm}
-\subsection{Các kịch bản lưu lượng và quy trình thực nghiệm}
-\subsection{Các phương pháp đối chứng}
-\subsection{Các chỉ tiêu và phương pháp đánh giá}
-
-\section{Kết quả thực nghiệm và đánh giá}
-\label{sec:ket-qua-thuc-nghiem}
-\subsection{Kết quả kiểm tra và hiệu chuẩn môi trường mạng}
-\subsection{Kết quả đánh giá các mô hình dự báo lưu lượng}
-\subsection{Kết quả tối ưu hóa và điều phối lưu lượng mạng}
-\subsection{So sánh hiệu quả giữa các phương án}
-\subsection{Thảo luận kết quả và những hạn chế}
+\input{Thuc_nghiem_va_ket_qua}

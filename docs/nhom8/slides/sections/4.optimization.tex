@@ -1,7 +1,8 @@
+% !TEX root = ../presentation.tex
 \section{Optimization}
 
 % ---- KHỐI KHAI BÁO HÌNH (an toàn khi nạp nhiều lần) ----
-\usetikzlibrary{positioning,calc,arrows.meta}
+\usetikzlibrary{positioning,calc,arrows.meta,fit}
 \colorlet{ptNavy}{hustnavy}
 \colorlet{ptOrange}{hustorange}
 \colorlet{ptFill}{hustnavy!6}
@@ -15,13 +16,11 @@
 \tikzset{
   pbox/.style={draw=ptLine, fill=ptFill, rounded corners=3pt, align=center,
                inner sep=4pt, font=\small, text=ptNavy},
-  pkey/.style={pbox, draw=ptNavy, fill=ptNavy, text=white, font=\small\bfseries},
   pok/.style={pbox, draw=ptGreen, fill=ptGreen!12, text=ptGreen!70!black},
-  pkeep/.style={pbox, fill=white, text=ptLine},
+  pkeep/.style={draw=ptOrange, fill=ptOrange!6, rounded corners=3pt},
   parr/.style={-{Stealth[length=2.2mm]}, thick, ptNavy},
   parr2/.style={-{Stealth[length=2.2mm]}, thick, ptOrange},
-  pdash/.style={-{Stealth[length=2mm]}, ptLine, dashed},
-  plbl/.style={font=\scriptsize, text=ptLine, fill=white, inner sep=1pt},
+  pcode/.style={font=\tiny\ttfamily, text=ptOrange!80!black, fill=white, inner sep=1pt},
 }
 % --------------------------------------------------------
 
@@ -29,7 +28,7 @@
 % 1. ĐẦU VÀO VÀ BIẾN QUYẾT ĐỊNH
 % ----------------------------------------------------------------
 \begin{frame}{Mô hình tối ưu lựa chọn tuyến: đầu vào và biến}
-\framesubtitle{Mỗi chu kỳ, chọn tuyến cho 48 nhóm luồng dựa trên dự báo và trạng thái mạng}
+\framesubtitle{Chọn tuyến cho 48 nhóm luồng}
 
 \begin{columns}[T]
 \begin{column}{0.36\textwidth}
@@ -49,20 +48,20 @@
 \end{tikzpicture}}
 
 \vspace{1mm}
-{\scriptsize Nhóm luồng h1$\to$h3 có \textbf{2 tuyến ứng viên}: qua switch lõi c1 (P1) hoặc c2 (P2). Mô hình chọn 1 trong 2 tuyến cho mỗi nhóm.\par}
+{\scriptsize Ví dụ: nhóm luồng h1$\to$h3 có \textbf{2 tuyến ứng viên}, qua switch lõi c1 (P1) hoặc c2 (P2). Mỗi chu kỳ, mô hình chọn 1 trong 2 tuyến cho từng nhóm.\par}
 \end{column}
 
 \begin{column}{0.62\textwidth}
 \scriptsize
-\renewcommand{\arraystretch}{1.15}
+\renewcommand{\arraystretch}{1.35}
 \textbf{\small\color{ptNavy}Đầu vào}\par\smallskip
 \begin{tabular}{@{}p{0.2\linewidth}p{\dimexpr\linewidth-0.2\linewidth-2\tabcolsep\relax}@{}}
 \toprule
-\textbf{Từ ML} & $b_f$: nhu cầu dự báo trung bình (Mbps) của nhóm $f$ trong $H$ giây tới \\
-\textbf{Từ SDN} & $p^{\text{cũ}}_f$: tuyến nhóm $f$ đang dùng; $\mathcal{L}$: các nhóm vừa đổi tuyến trong 10 s (đang khóa) \\
-\textbf{Topology} & $a_{fpe}=1$ nếu tuyến $p$ của nhóm $f$ đi qua liên kết $e$, ngược lại $=0$ \\
+\textbf{Từ ML} & $b_f$: nhu cầu dự báo trung bình (Mbps) của nhóm $f$ trong $H$ giây tới \\[3pt]
+\textbf{Từ SDN} & $p^{\text{cũ}}_f$: tuyến nhóm $f$ đang dùng; $\mathcal{L}$: các nhóm vừa đổi tuyến, đang bị khóa 10 s \\
+\textbf{Topology} & $a_{fpe}=1$ nếu tuyến $p$ của nhóm $f$ đi qua liên kết $e$ \\
  & $C_e$: dung lượng liên kết $e$ (10 Mbps) \\
- & $k_e$: hệ số hiệu chuẩn bù phần overhead gói tin đo trên lab (1,042) \\
+ & $k_e$: hệ số bù header gói tin (1,042) \\
 \bottomrule
 \end{tabular}
 
@@ -71,8 +70,8 @@
 \begin{tabular}{@{}p{0.2\linewidth}p{\dimexpr\linewidth-0.2\linewidth-2\tabcolsep\relax}@{}}
 \toprule
 $x_{fp}\in\{0,1\}$ & $=1$ nếu nhóm $f$ được gán tuyến $p$ \hfill (48 nhóm $\times$ 2 tuyến) \\
-$y_f\in\{0,1\}$ & $=1$ nếu nhóm $f$ phải đổi khỏi tuyến hiện tại \\
-$U\ge 0$ & tỷ lệ sử dụng của liên kết bị tải nặng nhất \\
+$y_f\in\{0,1\}$ & $=1$ nếu nhóm $f$ bị đổi khỏi tuyến đang dùng \\
+$U\ge 0$ & tỉ lệ tải của liên kết nặng nhất \\
 \bottomrule
 \end{tabular}
 \end{column}
@@ -83,7 +82,7 @@ $U\ge 0$ & tỷ lệ sử dụng của liên kết bị tải nặng nhất \\
 % 2. HÀM MỤC TIÊU VÀ RÀNG BUỘC
 % ----------------------------------------------------------------
 \begin{frame}{Mô hình tối ưu lựa chọn tuyến: hàm mục tiêu và ràng buộc}
-\framesubtitle{Bài toán MILP, giải bằng CBC (mã nguồn mở) trong tối đa 200 ms}
+\framesubtitle{MILP}
 
 \begin{block}{Hàm mục tiêu: cân bằng tải, hạn chế đổi tuyến}
 \begin{columns}[c]
@@ -93,8 +92,8 @@ $\displaystyle \min\; J \;=\; U \;+\; \frac{\lambda}{|F|}\sum_{f\in F} y_f$
 \end{column}
 \begin{column}{0.51\textwidth}
 \scriptsize
-\textbf{$U$}: giảm tải cho liên kết nặng nhất (mục tiêu chính).\\
-\textbf{$\frac{\lambda}{|F|}\sum y_f$}: phạt số nhóm đổi tuyến; $\lambda=0{,}01$ nhỏ nên chỉ là ưu tiên phụ: hai phương án tải gần bằng nhau thì chọn phương án đổi ít hơn.
+\textbf{$U$}: tải của liên kết nặng nhất, cần làm nhỏ nhất (mục tiêu chính).\\
+\textbf{$\frac{\lambda}{|F|}\sum y_f$}: phạt số nhóm đổi tuyến. $\lambda=0{,}01$ rất nhỏ: chỉ khi hai phương án tải gần bằng nhau mới chọn phương án đổi ít hơn.
 \end{column}
 \end{columns}
 \end{block}
@@ -108,9 +107,9 @@ $\displaystyle \min\; J \;=\; U \;+\; \frac{\lambda}{|F|}\sum_{f\in F} y_f$
 \textbf{Ràng buộc} & \textbf{Công thức} & \textbf{Ý nghĩa} \\
 \midrule
 Chọn đúng 1 tuyến & $\sum_{p} x_{fp} = 1 \quad \forall f$ & Mỗi nhóm luồng đi trên đúng một tuyến \\
-Tải liên kết & $k_e \sum_{f,p} b_f\, a_{fpe}\, x_{fp} \le U\, C_e \quad \forall e$ & Tải dự báo trên mọi liên kết không vượt $U\times$ dung lượng \\
+Tải liên kết & $k_e\, L_e \,/\, C_e \le U \quad \forall e$ & Mọi liên kết có tỉ lệ tải $\le U$ ($L_e$: tổng nhu cầu đi qua $e$) \\
 Nhận biết đổi tuyến & $y_f = 1 - x_{f,p^{\text{cũ}}_f} \quad \forall f$ & $y_f=1$ khi nhóm rời tuyến đang dùng \\
-Ngân sách đổi tuyến & $\sum_{f} y_f \le B = 4$ & Mỗi lần chỉ đổi tối đa 4 nhóm, tránh xáo trộn mạng \\
+Ngân sách đổi tuyến & $\sum_{f} y_f \le B = 4$ & Mỗi lần đổi tối đa 4 nhóm, tránh xáo trộn mạng \\
 Khóa hold-down & $x_{f,p^{\text{cũ}}_f} = 1 \quad \forall f\in\mathcal{L}$ & Nhóm vừa đổi trong 10 s phải giữ nguyên tuyến \\
 \bottomrule
 \end{tabular}
@@ -121,24 +120,32 @@ Khóa hold-down & $x_{f,p^{\text{cũ}}_f} = 1 \quad \forall f\in\mathcal{L}$ & N
 % 3. CƠ CHẾ ĐIỀU PHỐI VÀ KẾT QUẢ
 % ----------------------------------------------------------------
 \begin{frame}{Cơ chế điều phối và kết quả Optimization}
-\framesubtitle{Chỉ đổi tuyến khi mạng thực sự tải cao và lợi ích đủ lớn}
 
 \centering
-\ptfit{\begin{tikzpicture}[node distance=4mm]
-  \node[pbox, text width=23mm, minimum height=11mm] (t) {\textbf{1. Trigger}\\\scriptsize tải đo $>0{,}85$\\3 chu kỳ liên tiếp};
-  \node[pbox, text width=23mm, minimum height=11mm, right=of t] (s) {\textbf{2. Giải MILP}\\\scriptsize CBC, $\le$ 200 ms};
-  \node[pbox, text width=23mm, minimum height=11mm, right=of s] (v) {\textbf{3. Hậu kiểm}\\\scriptsize tính lại độc lập\\mọi ràng buộc};
-  \node[pbox, text width=25mm, minimum height=11mm, right=of v] (h) {\textbf{4. Hysteresis}\\\scriptsize $J_{\text{cũ}}-J_{\text{mới}}\ge 0{,}05$};
-  \node[pok,  text width=18mm, minimum height=11mm, right=of h] (ok) {\textbf{Đổi tuyến}\\\scriptsize gửi SDN};
-  \draw[parr] (t) -- (s); \draw[parr] (s) -- (v); \draw[parr] (v) -- (h); \draw[parr] (h) -- (ok);
-  \node[pkeep, below=4mm of v, text width=104mm, inner sep=2pt] (k) {\textbf{Giữ tuyến}, ghi mã lý do\\[-1pt]\scriptsize NO\_TRIGGER · NO\_SOLUTION · INVALID\_RESULT · NO\_IMPROVEMENT};
-  \draw[parr2] (t.south) -- (t.south |- k.north);
-  \draw[parr2] (s.south) -- (s.south |- k.north);
-  \draw[parr2] (v) -- (k);
-  \draw[parr2] (h.south) -- (h.south |- k.north);
+\ptfit{\begin{tikzpicture}[node distance=5mm]
+  % Hàng trên: 4 bước kiểm tra -> đổi tuyến
+  \node[pbox, text width=23mm, minimum height=12mm] (t) {\textbf{1. Trigger}\\\scriptsize tải đo $>85\%$\\3 chu kỳ liên tiếp};
+  \node[pbox, text width=23mm, minimum height=12mm, right=of t] (s) {\textbf{2. Giải MILP}\\\scriptsize CBC, $\le 200$ ms};
+  \node[pbox, text width=23mm, minimum height=12mm, right=of s] (v) {\textbf{3. Hậu kiểm}\\\scriptsize kiểm tra lại\\mọi ràng buộc};
+  \node[pbox, text width=23mm, minimum height=12mm, right=of v] (h) {\textbf{4. Hysteresis}\\\scriptsize cải thiện $\ge 0{,}05$};
+  \node[pok,  text width=18mm, minimum height=12mm, right=of h] (ok) {\textbf{Đổi tuyến}\\\scriptsize gửi SDN cài flow};
+  \draw[parr] (t) -- node[above, font=\tiny, text=ptNavy]{đạt} (s);
+  \draw[parr] (s) -- node[above, font=\tiny, text=ptNavy]{đạt} (v);
+  \draw[parr] (v) -- node[above, font=\tiny, text=ptNavy]{đạt} (h);
+  \draw[parr] (h) -- node[above, font=\tiny, text=ptNavy]{đạt} (ok);
+  % Hàng dưới: khung giữ tuyến trải dài dưới cả 4 bước
+  \coordinate (kl) at ([yshift=-9mm]t.south west);
+  \coordinate (kr) at ([yshift=-16mm]h.south east);
+  \node[pkeep, fit=(kl)(kr), inner sep=0pt] (k) {};
+  \node[align=center, text=ptOrange!80!black, font=\small] at (k.center)
+       {\textbf{Không đạt $\Rightarrow$ giữ nguyên tuyến cũ}, ghi mã lý do};
+  % Mỗi bước không đạt: mũi tên thẳng xuống khung giữ tuyến, kèm mã lý do
+  \foreach \n/\code in {t/NO\_TRIGGER, s/NO\_SOLUTION, v/INVALID\_RESULT, h/NO\_IMPROVEMENT}{
+    \draw[parr2] (\n.south) -- node[pcode]{\code} (\n.south |- k.north);
+  }
 \end{tikzpicture}}
 
-\vspace{2mm}
+\vspace{1mm}
 \begin{columns}[T]
 \begin{column}{0.5\textwidth}
 \scriptsize
@@ -150,23 +157,24 @@ Khóa hold-down & $x_{f,p^{\text{cũ}}_f} = 1 \quad \forall f\in\mathcal{L}$ & N
 Trigger & Không tối ưu khi tải chỉ tăng thoáng qua \\
 Hậu kiểm & Không gửi nghiệm sai xuống switch \\
 Hysteresis & Chỉ đổi khi cải thiện đủ lớn, tránh dao động \\
-Hold-down 10 s & Không đổi qua lại liên tục một nhóm \\
-Ngân sách $B=4$ & Giới hạn số luật cài mỗi lần \\
+Hold-down 10 s & Một nhóm không bị đổi qua lại liên tục \\
+Ngân sách $B=4$ & Giới hạn số flow cài mỗi lần \\
 \bottomrule
 \end{tabular}
 \end{column}
 \begin{column}{0.48\textwidth}
 \scriptsize
 \renewcommand{\arraystretch}{1.1}
-\textbf{Kết quả trên 60 lượt M3 (H1/H5)}\par\smallskip
+\textbf{Kết quả trên 60 lượt chạy M3}\par\smallskip
 \begin{tabular}{@{}lr@{}}
 \toprule
-Quyết định được đối chiếu & 7.516 \\
+Số quyết định đã đối chiếu & 7.516 \\
 Giữ nguyên cả 48 nhóm & 7.184 \\
 Đổi tuyến, đã xác minh trên switch & 332 \\
-Đủ 48 dòng, đổi $\le 4$ nhóm & 100\% \\
+Quyết định hợp lệ (48 dòng, $\le 4$ đổi) & 100\% \\
 \midrule
-So với M1: đổi tuyến/lượt (G6) & $-3{,}6$ \\
+Mất gói: định tuyến tĩnh $\to$ M3 & 23,7\% $\to$ 3,4\% \\
+M3 đổi tuyến ít hơn M1 (lần/lượt) & 3,6 \\
 \bottomrule
 \end{tabular}
 \end{column}

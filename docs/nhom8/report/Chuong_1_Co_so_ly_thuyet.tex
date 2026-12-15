@@ -1,0 +1,235 @@
+% Nội dung Chương 1; được gọi từ tệp chính bằng \input.
+\chapter{Cơ sở lý thuyết}
+\label{chap:co-so-ly-thuyet}
+
+Chương này trình bày các khái niệm và phương pháp nền tảng của hệ thống tối ưu hóa điều phối lưu lượng mạng SDN bằng học máy. Nội dung tập trung vào kiến trúc SDN, điều phối lưu lượng, dự báo nhu cầu theo thời gian và lựa chọn tuyến bằng quy hoạch nguyên hỗn hợp. Các quyết định triển khai và kết quả đo được dành cho Chương~\ref{chap:thiet-ke-thuc-nghiem}.
+
+\section{Tổng quan về mạng điều khiển bằng phần mềm (SDN)}
+\label{sec:co-so-sdn}
+
+\subsection{Kiến trúc mạng SDN}
+
+Mạng điều khiển bằng phần mềm (\textit{Software-Defined Networking} -- SDN) là mô hình tổ chức mạng trong đó chức năng điều khiển được tách khỏi chức năng chuyển tiếp gói tin. Thay vì để mỗi thiết bị độc lập quyết định chính sách xử lý lưu lượng, bộ điều khiển SDN có khả năng quản lý tập trung về mặt logic và phân phối các quy tắc chuyển tiếp đến thiết bị mạng \cite{sdn_openflow08}.
+
+Kiến trúc SDN thường được mô tả theo ba lớp chức năng:
+\begin{itemize}[leftmargin=*,nosep]
+    \item \textbf{Lớp ứng dụng:} triển khai các yêu cầu giám sát, cân bằng tải, điều phối lưu lượng và tối ưu hóa.
+    \item \textbf{Lớp điều khiển:} quản lý thông tin topology, trạng thái mạng và chuyển yêu cầu ứng dụng thành quy tắc xử lý gói tin.
+    \item \textbf{Lớp hạ tầng:} gồm các thiết bị chuyển mạch thực hiện chuyển tiếp và cung cấp số liệu thống kê.
+\end{itemize}
+
+Các giao diện hướng lên kết nối ứng dụng với bộ điều khiển; giao diện hướng xuống kết nối bộ điều khiển với thiết bị. Kiến trúc này tạo điều kiện thay đổi tuyến dựa trên thông tin mạng cập nhật. Tuy nhiên, việc tập trung điều khiển về mặt logic không loại bỏ độ trễ trao đổi thông điệp, sự cố thiết bị hoặc khoảng thời gian các luật chuyển tiếp chưa đồng nhất.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        node distance=0.75cm,
+        sdnlayer/.style={draw,rounded corners,align=center,text width=9.5cm,minimum height=0.85cm,fill=blue!5},
+        >=Latex
+    ]
+        \node[sdnlayer] (app) {Lớp ứng dụng: giám sát, dự báo và tối ưu hóa lưu lượng};
+        \node[sdnlayer,below=of app] (ctrl) {Lớp điều khiển: ứng dụng Ryu và chính sách OpenFlow};
+        \node[sdnlayer,below=of ctrl] (infra) {Lớp hạ tầng: Open vSwitch và các liên kết mạng};
+        \draw[<->,thick] (app)--(ctrl);
+        \draw[<->,thick] (ctrl)--(infra);
+    \end{tikzpicture}
+    \caption{Ba lớp chức năng trong kiến trúc SDN}
+    \label{fig:sdn-layers}
+\end{figure}
+
+\subsection{Bộ điều khiển SDN và giao thức OpenFlow}
+
+Bộ điều khiển SDN tiếp nhận trạng thái từ thiết bị mạng và đưa ra lệnh cập nhật bảng luồng. Trong hệ thống nghiên cứu, Ryu được sử dụng làm nền tảng phát triển ứng dụng điều khiển theo sự kiện, có khả năng giao tiếp với switch thông qua OpenFlow \cite{sdn_ryu_docs}.
+
+OpenFlow mô tả cách bộ điều khiển trao đổi thông tin và cài đặt quy tắc xử lý gói tin trên switch. Một mục trong bảng luồng (\textit{flow entry}) bao gồm điều kiện khớp (\textit{match}), hành động (\textit{action}), độ ưu tiên và các bộ đếm thống kê \cite{sdn_of13}. Những thông điệp thường dùng trong quá trình điều phối gồm:
+\begin{itemize}[leftmargin=*,nosep]
+    \item \texttt{FlowMod}: thêm, thay đổi hoặc xóa quy tắc chuyển tiếp;
+    \item \texttt{Multipart Request/Reply}: truy vấn thống kê cổng, bảng luồng và trạng thái liên quan;
+    \item \texttt{Barrier Request/Reply}: đồng bộ việc xử lý các thông điệp OpenFlow trước đó.
+\end{itemize}
+
+Phản hồi \textit{barrier} cho biết switch đã xử lý các thông điệp theo thứ tự quy định, nhưng \emph{không} tự bảo đảm rằng gói tin ứng dụng đã đi đúng tuyến đích. Vì vậy, kiểm tra thành công của một quyết định điều phối cần kết hợp xác nhận luật, bộ đếm hoặc phép thử chuyển tiếp thực tế.
+
+\subsection{Công nghệ Mininet, Open vSwitch và Ryu}
+
+Mininet tạo mạng thử nghiệm trên một máy chủ thông qua máy ảo nhẹ, các không gian tên mạng và liên kết ảo. Open vSwitch (OVS) là phần tử chuyển mạch phần mềm có thể vận hành với bảng luồng OpenFlow. Ryu thực hiện logic điều khiển, thu thập trạng thái và phát lệnh cập nhật tuyến. Ba thành phần phối hợp tạo môi trường thích hợp để nghiên cứu hệ thống trước khi triển khai trên mạng vật lý.
+
+Trong mô hình này, Mininet đảm nhiệm dựng topology và các điểm phát/nhận lưu lượng; OVS thực hiện chuyển tiếp; Ryu quản lý điều khiển. Khi diễn giải kết quả, cần lưu ý rằng hiệu năng của Mininet còn phụ thuộc tài nguyên CPU, hệ điều hành và các tiến trình đồng thời. Do đó, kết quả trên môi trường giả lập không mặc nhiên đại diện cho hiệu năng của switch vật lý.
+
+\section{Điều phối lưu lượng trong mạng SDN}
+\label{sec:co-so-te}
+
+\subsection{Bài toán điều phối lưu lượng và lựa chọn tuyến}
+
+\textit{Định tuyến} xác định đường đi để truyền gói tin từ nguồn đến đích. Trong khi đó, \textit{điều phối lưu lượng} (\textit{traffic engineering}) hướng đến phân bố nhu cầu truyền tải trên các tuyến nhằm sử dụng hiệu quả tài nguyên mạng và đáp ứng yêu cầu chất lượng dịch vụ. Như vậy, lựa chọn hoặc thay đổi tuyến là một phương tiện thực hiện điều phối lưu lượng, không phải toàn bộ nội dung của bài toán.
+
+Mạng được biểu diễn bằng đồ thị có hướng $G=(V,E)$, với $V$ là tập thiết bị, $E$ là tập liên kết có hướng. Mỗi liên kết $e\in E$ có dung lượng $C_e>0$. Ký hiệu $F$ là tập nhóm luồng (\textit{flow group}); mỗi $f\in F$ đại diện cho nhu cầu truyền tải giữa một cặp đầu cuối, có lưu lượng dự kiến $d_f\geq0$ tính bằng Mbps. Tập $\mathcal{P}_f$ gồm các tuyến ứng viên hợp lệ cho nhóm luồng $f$.
+
+Khi nhiều nhóm luồng sử dụng chung một liên kết, tổng tải có thể tập trung vào một phần mạng, dù những tuyến khác còn khả năng phục vụ. Bài toán điều phối tìm cách phân bố các nhóm luồng lên tuyến phù hợp, tránh quá tải cục bộ và hạn chế đổi tuyến không cần thiết. Nếu sử dụng dự báo, nhu cầu $d_f$ được ước lượng cho khoảng điều khiển tiếp theo thay vì chỉ phản ánh các mẫu đã đo.
+
+\subsection{Các nhóm luồng và tuyến đường ứng viên}
+
+Nhóm luồng là đơn vị logic mà thuật toán tối ưu hóa đưa ra quyết định tuyến. Mỗi nhóm có định danh \texttt{flow\_group\_id} thống nhất giữa Network, Data, ML, Optimization và SDN. Định danh này cần được phân biệt với mã luật trong bảng OpenFlow, bởi một nhóm luồng có thể cần nhiều luật trên nhiều switch.
+
+Một tuyến ứng viên là dãy liên kết có hướng nối nguồn với đích và thỏa mãn cấu trúc topology. Từ các tuyến được thống nhất trước, định nghĩa hệ số:
+\begin{equation}
+    a_{fpe}=
+    \begin{cases}
+        1,&\text{nếu tuyến }p\in\mathcal{P}_f\text{ đi qua liên kết }e,\\
+        0,&\text{nếu không.}
+    \end{cases}
+    \label{eq:incidence}
+\end{equation}
+
+Hệ số $a_{fpe}$ liên kết quyết định chọn tuyến với mức tải dự kiến trên từng liên kết. Việc xác định tuyến ứng viên từ cùng một topology giúp tránh sai khác mã switch, cổng và liên kết giữa mô hình toán và bộ điều khiển. Giới hạn số tuyến ứng viên cũng giúp giảm kích thước bài toán tối ưu hóa.
+
+\subsection{Các chỉ tiêu đánh giá hiệu năng mạng}
+
+Hiệu quả điều phối được đánh giá bằng mức phân bố tải và chất lượng truyền tải ở phía ứng dụng. Các chỉ tiêu chính gồm:
+\begin{itemize}[leftmargin=*,nosep]
+    \item \textbf{Mức sử dụng liên kết:} với tải đo được $\ell_e$ (Mbps), hệ số sử dụng là $u_e=\ell_e/C_e$. Mức sử dụng liên kết lớn nhất (\textit{Maximum Link Utilization} -- MLU) được định nghĩa:
+    \begin{equation}
+        \mathrm{MLU}=\max_{e\in E}\frac{\ell_e}{C_e}.
+        \label{eq:mlu}
+    \end{equation}
+    \item \textbf{Throughput và goodput:} \textit{throughput} phản ánh tốc độ dữ liệu tại điểm đo; \textit{goodput} chỉ tính dữ liệu hữu ích mà ứng dụng nhận thành công.
+    \item \textbf{Độ trễ:} có thể đo bằng độ trễ một chiều hoặc thời gian khứ hồi (RTT); cần nêu rõ cách đo khi công bố kết quả.
+    \item \textbf{Tỷ lệ mất gói:} tỷ lệ gói không được nhận thành công trong cùng khoảng quan sát.
+    \item \textbf{Số lần đổi tuyến:} số nhóm luồng thực sự chuyển từ tuyến cũ sang tuyến mới đã được xác minh.
+\end{itemize}
+
+MLU là chỉ số quan trọng để nhận diện điểm nghẽn, nhưng không thay thế cho goodput, RTT và tỷ lệ mất gói. Một phương án có MLU dự kiến thấp hơn vẫn có thể gây gián đoạn khi cập nhật nhiều luật chuyển tiếp. Vì vậy, việc so sánh các phương án cần dựa trên cùng kịch bản và khoảng thời gian đo \cite{kurose2022networking}.
+
+\section{Ứng dụng học máy trong dự báo lưu lượng mạng}
+\label{sec:co-so-ml}
+
+\subsection{Đặc điểm dữ liệu lưu lượng mạng theo thời gian}
+
+Nhu cầu lưu lượng thể hiện tốc độ dữ liệu nguồn cần truyền, cần phân biệt với thông lượng thực nhận có thể bị giới hạn bởi nghẽn hoặc mất gói. Với nhóm luồng $f$, chuỗi nhu cầu được ký hiệu $d_{f,t}$ (Mbps), trong đó $t$ là chỉ số khoảng thời gian lấy mẫu. Các phân hệ phải dùng cùng quy ước đơn vị, thời gian UTC và định danh nhóm luồng.
+
+Chuỗi lưu lượng có thể xuất hiện biến động theo thời gian, đỉnh tải ngắn hạn, khoảng ít hoạt động và khác biệt đáng kể giữa các nhóm luồng. Dữ liệu thiếu hoặc bất thường cần được xử lý theo quy tắc xác định trước, không tùy tiện thay bằng giá trị lấy từ tương lai. Mỗi mẫu dự báo phải được hình thành từ những quan sát đã sẵn có tại thời điểm suy luận.
+
+Gọi $L$ là độ dài cửa sổ lịch sử và $H$ là số bước dự báo. Tại thời điểm $t$, đầu vào và nhãn dự báo có dạng:
+\begin{equation}
+    \mathbf{x}_{f,t}=(d_{f,t-L},\ldots,d_{f,t-1}),\qquad
+    \mathbf{y}_{f,t}=(d_{f,t},\ldots,d_{f,t+H-1}).
+    \label{eq:sliding-window}
+\end{equation}
+
+Giá trị $L$ và $H$ được lựa chọn trong giai đoạn huấn luyện, kiểm định và lưu cùng cấu hình mô hình. Các đặc trưng mở rộng như trung bình, độ lệch chuẩn hay xu hướng chỉ được tính từ cửa sổ quá khứ, không sử dụng mẫu sau thời điểm $t$.
+
+\subsection{Các mô hình dự báo: Persistence, Moving Average và Random Forest}
+
+Nghiên cứu lựa chọn hai phương án đối chứng đơn giản và một mô hình học máy. Các phương án nhận cùng dữ liệu lịch sử và xuất nhu cầu dự báo cho cùng chân trời $H$, bảo đảm tính công bằng khi đánh giá.
+
+\textbf{Persistence (giữ nguyên giá trị gần nhất).} Mô hình giả định mọi bước sắp tới có nhu cầu bằng mẫu gần nhất:
+\begin{equation}
+    \widehat d^{\mathrm{Per}}_{f,t+h\mid t}=d_{f,t-1},
+    \qquad h=0,\ldots,H-1.
+    \label{eq:persistence}
+\end{equation}
+Phương án này có chi phí tính toán rất thấp và phù hợp làm mốc so sánh, nhưng khó theo kịp xu hướng thay đổi lưu lượng.
+
+\textbf{Moving Average (trung bình trượt).} Giá trị dự báo bằng trung bình $L$ mẫu đã quan sát:
+\begin{equation}
+    \widehat d^{\mathrm{MA}}_{f,t+h\mid t}
+    =\frac{1}{L}\sum_{i=1}^{L}d_{f,t-i},
+    \qquad h=0,\ldots,H-1.
+    \label{eq:moving-average}
+\end{equation}
+Phương án này làm giảm nhiễu ngắn hạn nhưng có thể phản ứng chậm với các đợt tăng tải đột ngột. Persistence và Moving Average là các phương án nền phù hợp để đánh giá lợi ích bổ sung của học máy \cite{hyndman2021forecasting}.
+
+\textbf{Random Forest.} Đây là mô hình tổ hợp nhiều cây quyết định. Với bài toán hồi quy, dự đoán được tổng hợp từ kết quả của các cây, giúp mô tả các quan hệ phi tuyến giữa đặc trưng lịch sử và nhu cầu lưu lượng. Các đặc trưng có thể gồm độ trễ thời gian (\textit{lag}), trung bình và mức biến động trên cửa sổ quá khứ. Random Forest được lựa chọn vì thích hợp với dữ liệu dạng bảng, có khả năng mô hình hóa quan hệ phi tuyến và có các siêu tham số dễ kiểm soát như số cây, độ sâu và số mẫu tối thiểu tại nút \cite{breiman2001random,nyaramneni2023sdn}.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{So sánh các phương án dự báo được lựa chọn}
+    \label{tab:forecast-methods}
+    \begin{tabularx}{\textwidth}{@{}P{2.6cm}YY@{}}
+        \toprule
+        \textbf{Phương án} & \textbf{Ưu điểm} & \textbf{Hạn chế chính}\\
+        \midrule
+        Persistence & Đơn giản, suy luận nhanh, dễ kiểm tra. & Không nắm bắt tốt xu hướng biến động.\\
+        Moving Average & Làm mượt nhiễu ngắn hạn, ít tham số. & Phản ứng chậm với thay đổi đột ngột.\\
+        Random Forest & Khai thác đặc trưng và quan hệ phi tuyến. & Cần dữ liệu huấn luyện và kiểm định cấu hình.\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Để dự báo $H$ bước, có thể sử dụng mô hình hồi quy đa đầu ra hoặc các mô hình riêng cho từng bước; phương án cụ thể được quyết định trên tập kiểm định. Trong phiên trực tuyến, ML nạp mô hình và cấu hình đã chốt, sau đó chỉ phát ra giá trị dự báo cuối cùng. Nếu có áp dụng biên an toàn $\varepsilon$, việc hiệu chỉnh do ML thực hiện theo cấu hình đã chọn; Optimization không nhân thêm $\varepsilon$ lần thứ hai.
+
+\subsection{Các phương pháp đánh giá độ chính xác dự báo}
+
+Sai số dự báo được đánh giá bằng cách so sánh giá trị thực $y_i$ và dự báo $\widehat y_i$ trên cùng tập kiểm thử. Với $N$ cặp quan sát, sai số tuyệt đối trung bình (MAE) và căn sai số bình phương trung bình (RMSE) là:
+\begin{align}
+    \mathrm{MAE} &= \frac{1}{N}\sum_{i=1}^{N}|y_i-\widehat y_i|,\\
+    \mathrm{RMSE} &= \sqrt{\frac{1}{N}\sum_{i=1}^{N}(y_i-\widehat y_i)^2}.
+    \label{eq:mae-rmse}
+\end{align}
+
+MAE phản ánh sai số trung bình theo Mbps; RMSE nhấn mạnh các sai số lớn. Ngoài chỉ số chung, cần phân tích sai số theo từng nhóm luồng và từng bước dự báo, do chất lượng dự báo có thể giảm khi chân trời tăng \cite{hyndman2021forecasting}.
+
+Dữ liệu phải được chia theo thứ tự thời gian thành tập huấn luyện, kiểm định và kiểm thử. Mọi phép biến đổi có học tham số từ dữ liệu, lựa chọn siêu tham số và lựa chọn $L,H$ chỉ được sử dụng thông tin hợp lệ của giai đoạn tương ứng. Không xáo trộn tùy ý các cửa sổ thời gian chồng lấn qua ranh giới tập dữ liệu, vì điều đó có thể gây rò rỉ thông tin tương lai và làm kết quả đánh giá lạc quan hơn thực tế \cite{sklearn_common_pitfalls}.
+
+\section{Tối ưu hóa định tuyến bằng quy hoạch nguyên hỗn hợp (MILP)}
+\label{sec:co-so-milp}
+
+\subsection{Mô hình toán học và các biến quyết định}
+
+Quy hoạch nguyên hỗn hợp (\textit{Mixed-Integer Linear Programming} -- MILP) biểu diễn đồng thời lựa chọn tuyến rời rạc và mức tải liên kết liên tục. Với tập nhóm luồng $F$, tập liên kết $E$ và tập tuyến ứng viên $\mathcal{P}_f$, xét các biến:
+\begin{itemize}[leftmargin=*,nosep]
+    \item $x_{fp}\in\{0,1\}$: bằng 1 nếu nhóm luồng $f$ sử dụng tuyến $p$;
+    \item $y_f\in\{0,1\}$: bằng 1 nếu nhóm luồng $f$ thay đổi tuyến đang áp dụng;
+    \item $U\geq0$: cận trên của mức sử dụng lớn nhất trên các liên kết.
+\end{itemize}
+
+Tuyến ứng viên quyết định hệ số $a_{fpe}$ theo Công thức~\eqref{eq:incidence}; $C_e$ là dung lượng liên kết $e$. Nhu cầu $\bar d_f$ được tổng hợp từ kết quả dự báo của ML trên chân trời đã thống nhất, chẳng hạn lấy trung bình các bước dự báo. Nếu cần hiệu chỉnh tải đường truyền, $k_e>0$ là hệ số hiệu chuẩn của liên kết $e$ được lưu trong cấu hình. Cần phân biệt $k_e$ của mô hình mạng với biên an toàn $\varepsilon$ đã được ML xử lý.
+
+\subsection{Hàm mục tiêu tối ưu hóa lưu lượng}
+
+Hàm mục tiêu cân bằng giữa giảm tải cực đại và ổn định tuyến:
+\begin{equation}
+    \min J=U+\frac{\lambda}{|F|}\sum_{f\in F}y_f,\qquad\lambda\geq0.
+    \label{eq:milp-objective}
+\end{equation}
+
+Thành phần $U$ hướng đến giảm mức sử dụng liên kết cao nhất nhằm hạn chế nghẽn cục bộ. Thành phần thứ hai phạt tỷ lệ nhóm luồng phải đổi tuyến; $\lambda$ là hệ số đánh đổi giữa tối ưu tải và độ ổn định. Khi $\lambda=0$, mô hình không phạt đổi tuyến; khi $\lambda$ tăng, thuật toán chỉ đổi tuyến nếu lợi ích giảm tải đủ lớn. Giá trị $\lambda$ cần được chọn qua thực nghiệm, không suy ra trực tiếp từ mô hình dự báo.
+
+\subsection{Các ràng buộc lựa chọn và thay đổi tuyến}
+
+Mỗi nhóm luồng phải sử dụng đúng một tuyến ứng viên:
+\begin{equation}
+    \sum_{p\in\mathcal{P}_f}x_{fp}=1,\qquad\forall f\in F.
+    \label{eq:milp-one-path}
+\end{equation}
+
+Tải dự kiến trên liên kết $e$ là tổng nhu cầu các nhóm luồng được gán qua liên kết đó:
+\begin{equation}
+    \ell_e=k_e\sum_{f\in F}\sum_{p\in\mathcal{P}_f}
+    a_{fpe}\,\bar d_f\,x_{fp},\qquad\forall e\in E.
+    \label{eq:milp-load}
+\end{equation}
+
+Cận trên mức sử dụng liên kết được ràng buộc bởi:
+\begin{equation}
+    \ell_e\leq C_e U,\qquad\forall e\in E.
+    \label{eq:milp-util}
+\end{equation}
+
+Giá trị $U$ có thể lớn hơn 1 khi tải dự kiến vượt khả năng mạng; điều này biểu thị nguy cơ quá tải thay vì giả định mọi trường hợp đều có tuyến không nghẽn. Nếu áp dụng ràng buộc cứng $\ell_e\leq C_e$, bài toán có thể vô nghiệm ở kịch bản tải cao, do đó cần quy định trước phương án xử lý.
+
+Gọi $p_f^{\mathrm{old}}\in\mathcal{P}_f$ là tuyến đang thực sự được áp dụng. Biến đổi tuyến có thể biểu diễn tuyến tính:
+\begin{equation}
+    y_f=1-x_{f,p_f^{\mathrm{old}}},\qquad\forall f\in F.
+    \label{eq:milp-reroute}
+\end{equation}
+
+Ngân sách thay đổi tuyến $B$ giới hạn số nhóm luồng được chuyển trong một vòng:
+\begin{equation}
+    \sum_{f\in F}y_f\leq B.
+    \label{eq:milp-budget}
+\end{equation}
+
+Với các nhóm luồng đang ở thời gian giữ tuyến (\textit{hold-down}), thêm điều kiện $x_{f,p_f^{\mathrm{old}}}=1$. Các điều kiện này hạn chế dao động liên tục của hệ thống. Trạng thái tuyến cũ phải lấy từ kết quả SDN đã xác minh, không được coi yêu cầu cài luật thất bại là một thay đổi thành công. Bộ tối ưu hóa chịu trách nhiệm tìm quyết định tuyến; SDN chịu trách nhiệm cài đặt và xác minh tính thực thi của quyết định đó.

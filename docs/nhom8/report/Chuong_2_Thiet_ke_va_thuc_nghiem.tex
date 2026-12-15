@@ -1,0 +1,418 @@
+% Chương 2: bổ sung nội dung mục 2.1; giữ nguyên đề mục 2.2--2.5 của nhóm.
+% Bổ sung nội dung, hình, bảng và số liệu thực nghiệm vào đúng đề mục khi hoàn thành.
+\chapter{Phân tích, thiết kế và đánh giá thực nghiệm}
+\label{chap:thiet-ke-thuc-nghiem}
+
+\section{Khảo sát thực tế}
+\label{sec:khao-sat-hien-trang}
+
+\subsection{Hiện trạng điều phối lưu lượng mạng
+và các vấn đề đặt ra}
+
+Trong các hệ thống mạng hiện đại, đặc biệt là mạng trung tâm dữ liệu, nhu cầu truyền tải thường biến động theo thời gian và không phân bố đồng đều. Một số liên kết có thể bị quá tải trong khi các tuyến khác vẫn còn khả năng phục vụ. Theo RFC 9522, điều phối lưu lượng hướng đến việc đo lường, mô hình hóa và kiểm soát lưu lượng nhằm nâng cao hiệu quả sử dụng tài nguyên mạng \cite{rfc9522}.
+
+Các vấn đề chính đặt ra gồm:
+\begin{itemize}[leftmargin=*,nosep]
+    \item \textbf{Phân bố tải không đồng đều:} nhiều luồng cùng sử dụng một tuyến có thể gây nghẽn cục bộ.
+    \item \textbf{Biến động nhu cầu:} phương án định tuyến hiện tại có thể không còn phù hợp khi tải thay đổi.
+    \item \textbf{Độ trễ điều khiển:} quyết định có thể mất hiệu quả nếu quá trình thu thập dữ liệu, tính toán và thực thi kéo dài.
+    \item \textbf{Tính ổn định:} đổi tuyến quá thường xuyên làm tăng chi phí điều khiển và có thể gây gián đoạn truyền tải.
+\end{itemize}
+
+SDN tạo điều kiện giải quyết các vấn đề trên thông qua khả năng quan sát trạng thái mạng và điều chỉnh quy tắc chuyển tiếp bằng phần mềm. Tuy nhiên, hiệu quả còn phụ thuộc vào chất lượng dữ liệu, thuật toán lựa chọn tuyến và khả năng thực thi quyết định.
+
+\subsection{Khảo sát các phương pháp định tuyến
+và điều phối lưu lượng trong SDN}
+
+\textbf{Định tuyến tĩnh và đường đi ngắn nhất.} Các tuyến được cấu hình trước hoặc lựa chọn theo chi phí đường đi. Cách tiếp cận đơn giản, nhưng nếu chi phí không phản ánh tải hiện tại thì có thể dẫn đến tập trung lưu lượng.
+
+\textbf{Định tuyến đa đường ECMP.} Equal-Cost Multi-Path cho phép phân bố các luồng trên nhiều tuyến có cùng chi phí. Cơ chế lựa chọn dựa trên hàm băm có chi phí điều khiển thấp, nhưng không bảo đảm cân bằng tải khi nhu cầu của các luồng khác nhau đáng kể \cite{rfc2992}.
+
+\textbf{Điều phối động dựa trên trạng thái mạng.} Phương pháp sử dụng thông tin đo lường để điều chỉnh tuyến. Nghiên cứu Hedera khai thác thông tin mạng để lập lịch luồng trong mạng trung tâm dữ liệu \cite{alfares2010hedera}. Cách tiếp cận phản ứng phụ thuộc vào độ mới của dữ liệu và tốc độ cập nhật tuyến.
+
+\textbf{Điều phối dựa trên dự báo lưu lượng.} Các mô hình học máy có thể ước lượng nhu cầu tương lai từ dữ liệu lịch sử \cite{nyaramneni2023sdn}. Kết hợp dự báo với tối ưu hóa tạo khả năng lựa chọn tuyến chủ động, nhưng lợi ích phụ thuộc vào sai số dự báo và thời gian hoàn thành vòng điều khiển.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \caption{So sánh các phương pháp điều phối lưu lượng}
+    \label{tab:survey-te-methods}
+    \begin{tabularx}{\textwidth}{@{}P{3cm}YY@{}}
+        \toprule
+        \textbf{Phương pháp} & \textbf{Ưu điểm} & \textbf{Hạn chế} \\
+        \midrule
+        Định tuyến tĩnh & Đơn giản, ít chi phí điều khiển. & Khả năng thích ứng thấp khi tải thay đổi. \\
+        ECMP & Khai thác nhiều tuyến cùng chi phí. & Có thể phân bố tải không đồng đều. \\
+        Điều phối động & Thích ứng với trạng thái quan sát được. & Phụ thuộc độ mới dữ liệu và tốc độ phản ứng. \\
+        Dự báo kết hợp tối ưu hóa & Hỗ trợ lựa chọn tuyến theo nhu cầu tương lai. & Phụ thuộc sai số dự báo, thời gian tính toán và thực thi. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Bảng~\ref{tab:survey-te-methods} tổng hợp các đặc điểm của những phương pháp được khảo sát, không phải kết quả thực nghiệm đối chứng của nhóm.
+
+\subsection{Nhận xét và bài học rút ra từ khảo sát}
+
+Qua khảo sát tài liệu, nhóm lựa chọn hướng kết hợp học máy, quy hoạch nguyên hỗn hợp (MILP) và SDN nhằm nghiên cứu khả năng điều phối chủ động. Dự báo cung cấp thông tin nhu cầu; mô hình tối ưu lựa chọn tuyến; bộ điều khiển thực thi và xác minh quyết định. Các bài học chính gồm:
+\begin{itemize}[leftmargin=*,nosep]
+    \item Dữ liệu cần nhất quán, đầy đủ và bảo đảm tính nhân quả.
+    \item Mô hình dự báo cần được so sánh với các phương án đối chứng đơn giản.
+    \item Quyết định định tuyến cần cân bằng giữa giảm tải liên kết và hạn chế đổi tuyến.
+    \item Hiệu quả cần được xác minh trên trạng thái chuyển tiếp thực tế, xét cả chất lượng mạng và thời gian điều khiển.
+\end{itemize}
+
+Những nhận xét trên là cơ sở để xác định yêu cầu và thiết kế hệ thống trong các phần tiếp theo. Khả năng cải thiện hiệu năng mạng của phương pháp đề xuất là giả thuyết cần được kiểm chứng qua thực nghiệm, không phải kết luận có sẵn từ khảo sát.
+
+% KẾT THÚC PHẠM VI BỔ SUNG CỦA MỤC 2.1.
+% Các đề mục dưới đây giữ nguyên theo bản gốc của nhóm.
+
+% HAI MUC 2.2 VA 2.3 -- cap nhat 09/12/2026, main@d22d5a8.
+% Dung cac goi va phong chu cua main.tex; bon hinh TikZ khong can tep anh.
+\section{Phân tích bài toán và yêu cầu hệ thống}
+\label{sec:phan-tich-bai-toan}
+
+\subsection{Mô tả bài toán và mục tiêu nghiên cứu}
+\label{subsec:mo-ta-bai-toan}
+
+Trong mạng đa đường, nhiều nhóm luồng cùng sử dụng một nhánh có thể gây nghẽn cục bộ trong khi các nhánh khác còn dư băng thông. Bài toán là lựa chọn tuyến đồng thời cho các nhóm nguồn--đích, có xét tải trên các liên kết dùng chung và chi phí cập nhật luật chuyển tiếp.
+
+Hệ thống kết hợp dự báo ngắn hạn, quy hoạch tuyến tính nguyên hỗn hợp (MILP) và điều khiển SDN. ML dự báo lưu lượng, Optimization lựa chọn tuyến, còn SDN thực thi và xác minh. Mỗi nhóm chỉ sử dụng một tuyến ổn định; hệ thống không điều chỉnh tốc độ nguồn.
+
+Đại lượng dự báo là tốc độ yêu cầu phát $d_f[k]$ của nhóm $f$ trong cửa sổ một giây, đơn vị Mbps, tương ứng \texttt{requested\_mbps}. Đại lượng này do bộ sinh lưu lượng công bố sau mỗi cửa sổ, khác với tốc độ nhận thành công tại đích (goodput) và tốc độ đo trên cổng switch. Sự phân biệt này bảo đảm nhãn dự báo không bị thay thế bằng số đo đã chịu ảnh hưởng của nghẽn và mất gói.
+
+Tại mốc cắt $k$, mô hình sử dụng $L$ cửa sổ đã hoàn tất để dự báo $H$ bước:
+\begin{equation}
+ \bigl(d_f[k-L],\ldots,d_f[k-1]\bigr)
+ \longmapsto \bigl(\widehat d_f[k],\ldots,\widehat d_f[k+H-1]\bigr).
+ \label{eq:sdn22-history}
+\end{equation}
+Chu kỳ lấy mẫu và chu kỳ điều khiển đều bằng một giây; $H$ là số bước dự báo, không phải chu kỳ cập nhật tuyến. Cấu hình mặc định dùng $L=30$, $H=1$; cấu hình $H=5$ có mô hình và hồ sơ thực nghiệm riêng. Bộ tối ưu nhận giá trị đại diện
+\begin{equation}
+ b_f(k)=\frac{1}{H}\sum_{j=0}^{H-1}\widehat d_f[k+j].
+ \label{eq:sdn22-bf}
+\end{equation}
+Các giá trị $\widehat d_f$ đã được ML áp dụng hệ số dự phòng $\epsilon$ nếu có; Optimization không nhân lại hệ số này. Cả hai cấu hình đã khóa hiện sử dụng $\epsilon=0$.
+
+Gọi $F$ là tập nhóm luồng, $P_f$ là tập tuyến ứng viên và $x_{fp}\in\{0,1\}$ biểu thị việc chọn tuyến $p$ cho nhóm $f$. Với $a_{fpe}$ là chỉ báo tuyến đi qua liên kết $e$, $C_e$ là dung lượng và $k_e$ là hệ số hiệu chuẩn, tải chuẩn hóa dự kiến được xác định bởi
+\begin{equation}
+ u_e(k)=\frac{k_e}{C_e}\sum_{f\in F}\sum_{p\in P_f}a_{fpe}\,b_f(k)x_{fp},
+ \qquad U(k)=\max_{e\in E}u_e(k).
+ \label{eq:sdn22-utilization}
+\end{equation}
+Hàm mục tiêu cân bằng mức tải cực đại với số nhóm phải đổi tuyến:
+\begin{equation}
+ \min J=U+\frac{\lambda}{|F|}\sum_{f\in F}y_f,
+ \label{eq:sdn22-objective}
+\end{equation}
+trong đó $y_f=1$ khi tuyến được chọn khác tuyến hiện tại. Các ràng buộc bảo đảm mỗi nhóm có đúng một tuyến, giới hạn số nhóm đổi tuyến và khóa các nhóm còn trong thời gian giữ tuyến. Biến $U$ không bị chặn trên bởi một, do đó mô hình vẫn biểu diễn được trường hợp lưu lượng vượt khả năng phục vụ của mạng.
+
+Hiệu quả được đánh giá bằng goodput, mất gói, độ trễ, MLU và số lần đổi tuyến. Các phương án đối chứng dùng cùng topology, lịch phát và cơ chế tối ưu. Sai số dự báo được đánh giá riêng, không thay thế bằng chứng cải thiện hiệu năng mạng.
+
+\subsection{Phạm vi và đối tượng nghiên cứu}
+\label{subsec:pham-vi-nghien-cuu}
+
+Môi trường sử dụng Mininet, Open vSwitch và bộ điều khiển tương thích Ryu/OS-Ken qua OpenFlow~1.3. Topology leaf--spine gồm tám host, bốn switch biên và hai switch trung gian. Mỗi switch biên nối hai host và cả hai switch trung gian, tạo hai tuyến ứng viên qua $c_1$ (P1) hoặc $c_2$ (P2), như Hình~\ref{fig:sdn22-topology}.
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+    x=1cm,y=1cm,
+    sw/.style={draw,rounded corners=1.5pt,fill=black!5,minimum width=1.45cm,minimum height=.65cm,font=\small},
+    host/.style={draw,minimum width=.78cm,minimum height=.52cm,font=\small},
+    edge/.style={draw=black!55,line width=.7pt}
+]
+\node[sw] (c1) at (3.6,3.1) {$c_1$ (P1)};
+\node[sw] (c2) at (9,3.1) {$c_2$ (P2)};
+\foreach \i/\x in {1/0.9,2/4.5,3/8.1,4/11.7}{
+  \node[sw] (e\i) at (\x,.6) {$e_{\i}$};
+  \draw[edge] (e\i) -- (c1);
+  \draw[edge] (e\i) -- (c2);
+}
+\foreach \i/\x in {1/0.25,2/1.55,3/3.85,4/5.15,5/7.45,6/8.75,7/11.05,8/12.35}{
+  \node[host] (h\i) at (\x,-.9) {$h_{\i}$};
+}
+\draw[edge] (h1)--(e1) (h2)--(e1) (h3)--(e2) (h4)--(e2)
+            (h5)--(e3) (h6)--(e3) (h7)--(e4) (h8)--(e4);
+\node[font=\footnotesize,align=center] at (6.3,4.0)
+  {Liên kết giữa switch: 10 Mbps, trễ cấu hình 5 ms};
+\node[font=\footnotesize,align=center] at (6.3,-1.75)
+  {Liên kết host--switch: 10 Mbps, trễ cấu hình 1 ms\\
+   Mỗi đường nối biểu diễn một liên kết hai chiều.};
+\end{tikzpicture}
+\caption{Topology thực nghiệm với hai tuyến qua $c_1$ và $c_2$ cho mỗi nhóm luồng liên biên.}
+\label{fig:sdn22-topology}
+\end{figure}
+Mỗi host có sáu đích thuộc các switch biên khác, tương ứng 48 nhóm luồng có hướng và 96 tuyến ứng viên. Hai chiều truyền được quản lý độc lập. Toàn mạng có 32 liên kết có hướng, gồm 16 liên kết truy nhập và 16 liên kết fabric giữa các switch. Lưu lượng giữa hai host cùng switch biên được chuyển tiếp cục bộ, ngoài tập tối ưu. Tuyến khởi tạo của 48 nhóm đều là P1.
+
+Dung lượng từng liên kết là 10 Mbps; độ trễ cấu hình bằng 1 ms ở liên kết truy nhập và 5 ms ở fabric. Bộ tối ưu hiện xét tải dự kiến trên toàn bộ 32 liên kết; tải dùng kích hoạt điều phối và chỉ tiêu MLU đánh giá chỉ xét 16 liên kết fabric. Phiên bản hiệu chuẩn \texttt{s0-48121157660} đặt $k_e=1{,}042$ cho đủ 16 chiều fabric; các chiều còn lại dùng hệ số mặc định bằng một. Hệ số này quy đổi tải yêu cầu phát sang tải liên kết, không thay đổi dung lượng danh nghĩa và không đồng nhất với $\epsilon$ của ML.
+
+Lưu lượng khảo sát là UDP tổng hợp theo lịch từng giây. Một lượt chạy gồm 60 s ổn định ban đầu, 360 s đo và 10 s chờ thu nhận gói còn lại; khoảng chờ nằm ngoài 420 cửa sổ phát. Chính sách hiện hành chỉ sử dụng lịch sử trong giai đoạn đo, nên các chu kỳ $k<L$ chưa thực hiện dự báo.
+
+Phạm vi đối chứng gồm M0 (tuyến tĩnh), M1 (Persistence), M2 (Moving Average), M3 (Random Forest) và M4 (Oracle). M1--M3 chỉ dùng lịch sử; M4 đọc lịch tương lai để làm tham chiếu. H1 là cấu hình mặc định; H5 đã được kiểm chứng qua PostgreSQL và chạy vòng kín trên các lịch tương ứng.
+
+Đề tài giới hạn ở UDP, topology cố định và một bộ điều khiển. Điều khiển tắc nghẽn TCP, mạng đa controller và phục hồi sự cố vật lý nằm ngoài phạm vi chính. Các ca gây lỗi có kiểm soát kiểm tra độ tin cậy của vòng điều khiển.
+
+\subsection{Yêu cầu chức năng}
+\label{subsec:yeu-cau-chuc-nang}
+
+Các yêu cầu chức năng bao phủ quá trình khởi tạo, thu thập dữ liệu, dự báo, ra quyết định và xác minh thực thi, được tổng hợp tại Bảng~\ref{tab:functional-requirements}.
+\begin{table}[H]
+\centering\small
+\caption{Yêu cầu chức năng của hệ thống.}
+\label{tab:functional-requirements}
+\renewcommand{\arraystretch}{1.14}
+\begin{tabularx}{\textwidth}{@{}P{1.15cm}Y@{}}
+\toprule
+\textbf{Mã} & \textbf{Nội dung yêu cầu}\\\midrule
+FR01 & Nạp topology, nhóm luồng, tuyến ứng viên và cấu hình; đăng ký lượt chạy cùng các mốc UTC trước khi phát lưu lượng.\\
+FR02 & Phát/thu UDP theo lịch và seed; ghi tốc độ yêu cầu phát, số gói và dữ liệu nhận tại đích.\\
+FR03 & Thu telemetry đủ 24 chiều có cổng đo trên switch, bao gồm 16 chiều fabric; biểu diễn rõ số đo không hợp lệ.\\
+FR04 & Lưu trữ và truy vấn lịch sử, snapshot, dự báo, quyết định, trạng thái tuyến và kết quả thực thi.\\
+FR05 & Kiểm tra, phân tập dữ liệu trước khi tạo cửa sổ; huấn luyện, lựa chọn và khóa mô hình dự báo.\\
+FR06 & SDN tạo snapshot từ lịch sử khả dụng và tuyến đã xác minh; ML xuất đủ $48H$ dự báo từ snapshot hợp lệ.\\
+FR07 & Kiểm tra điều kiện kích hoạt, giải bài toán chọn tuyến và hậu kiểm tính khả thi của phương án.\\
+FR08 & Giới hạn số nhóm đổi tuyến, thời gian giữ tuyến, mức cải thiện và thời hạn áp dụng.\\
+FR09 & Lưu DecisionBatch trước thực thi; cài luật cho nhóm đổi tuyến, xác minh và công bố kết quả đủ 48 nhóm.\\
+FR10 & Ghi audit từng chu kỳ, đối soát bản tin chưa xác nhận và lưu dữ liệu thô để tính lại chỉ số đối chứng.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Yêu cầu phi chức năng}
+\label{subsec:yeu-cau-phi-chuc-nang}
+
+Các yêu cầu phi chức năng tại Bảng~\ref{tab:nonfunctional-requirements} ràng buộc tính đúng đắn và khả năng vận hành của toàn bộ vòng điều khiển.
+\begin{table}[H]
+\centering\small
+\caption{Yêu cầu phi chức năng của hệ thống.}
+\label{tab:nonfunctional-requirements}
+\renewcommand{\arraystretch}{1.14}
+\begin{tabularx}{\textwidth}{@{}P{1.15cm}P{2.7cm}Y@{}}
+\toprule
+\textbf{Mã} & \textbf{Thuộc tính} & \textbf{Nội dung}\\\midrule
+NFR01 & Thời gian xử lý & Tôn trọng hạn tuyệt đối của cửa sổ dự báo; cấu hình chính dành 200 ms cho tối ưu và 200 ms dự trữ áp dụng.\\
+NFR02 & Tính hợp lệ & Kiểm tra dữ liệu, hash mô hình, thứ tự đặc trưng, độ đầy đủ forecast và tính khả thi của nghiệm trước thực thi.\\
+NFR03 & Tính nhất quán & Thống nhất định danh, đơn vị đo, gốc thời gian và phiên bản trạng thái giữa các phân hệ.\\
+NFR04 & Tính nhân quả & Chỉ sử dụng cửa sổ đã kết thúc và dữ liệu đã khả dụng khi chốt snapshot; không điền thiếu bằng 0 hoặc đọc lịch tương lai ở M1--M3.\\
+NFR05 & Tính ổn định & Chỉ đổi tuyến khi đủ điều kiện kích hoạt và cải thiện; tuân thủ ngân sách và thời gian giữ tuyến.\\
+NFR06 & Độ tin cậy & Từ chối quyết định quá hạn, sai phiên bản hoặc còn batch chưa đối soát; chỉ xác nhận tuyến từ bằng chứng chuyển tiếp thực tế.\\
+NFR07 & Khả năng tái lập & Lưu phiên bản mã, mô hình, cấu hình, hiệu chuẩn, lịch/seed và dữ liệu thô; giữ điều kiện đối chứng nhất quán.\\
+NFR08 & Truy cập và bảo trì & Phân quyền API theo vai trò; không ghi khóa xác thực vào mã hoặc kết quả; tách giao diện để kiểm thử từng phân hệ.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+Khi thiếu dữ liệu, hết hạn hoặc mất đồng bộ, hệ thống không đổi tuyến và ghi nguyên nhân bỏ qua chu kỳ.
+
+\section{Thiết kế kiến trúc hệ thống}
+\label{sec:thiet-ke-kien-truc}
+
+\subsection{Kiến trúc tổng thể và chức năng các phân hệ}
+
+Hệ thống gồm các phân hệ Network, Data, ML, Optimization và SDN. Runner điều phối vòng đời lượt chạy và thứ tự xử lý từng chu kỳ; Testing kiểm tra hợp đồng, xác thực dữ liệu thô và tổ chức đối chứng. Ở mặt phẳng dữ liệu, OVS chuyển tiếp gói theo luật OpenFlow. Ở mặt phẳng điều khiển, các phân hệ thu thập trạng thái, dự báo và quyết định tuyến theo kiến trúc tại Hình~\ref{fig:sdn23-architecture}.
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[y=0.88cm,
+  box/.style={draw,rounded corners=2pt,fill=black!3,align=center,font=\small,text width=3.25cm,minimum height=1.05cm,inner sep=5pt},
+  flow/.style={-{Latex[length=2mm]},line width=.7pt},
+  both/.style={{Latex[length=2mm]}-{Latex[length=2mm]},line width=.7pt},
+  ctrl/.style={-{Latex[length=2mm]},dashed,draw=black!55},
+  lab/.style={font=\scriptsize,fill=white,inner sep=2pt,align=center}
+]
+\node[box,text width=9.3cm] (runner) at (0,5.2)
+  {\textbf{Runner}\\Khởi tạo, lập lịch chu kỳ và đối soát};
+\node[box] (ml) at (-4.5,2.8) {\textbf{ML}\\Dự báo lưu lượng};
+\node[box] (opt) at (4.5,2.8) {\textbf{Optimization}\\Lựa chọn tuyến};
+\node[box,text width=3.2cm,minimum height=1.35cm] (data) at (0,0)
+  {\textbf{Data}\\API -- PostgreSQL\\Lưu và truy vấn};
+\node[box] (network) at (-4.5,-2.8)
+  {\textbf{Network}\\Mininet/OVS\\UDP và telemetry};
+\node[box] (sdn) at (4.5,-2.8)
+  {\textbf{SDN}\\Snapshot, cài luật\\Xác minh tuyến};
+\draw[ctrl] (runner.south west)--(ml.north);
+\draw[ctrl] (runner.south east)--(opt.north);
+\draw[ctrl] (runner.south)--(data.north);
+\draw[ctrl] (runner.west)--++(-1.9,0)|-(network.west);
+\draw[ctrl] (runner.east)--++(1.9,0)|-(sdn.east);
+\draw[both] (ml.south east)--(data.north west);
+\draw[both] (opt.south west)--(data.north east);
+\draw[flow] (network.north east)--(data.south west);
+\draw[both] (sdn.north west)--(data.south east);
+\node[lab] at (-2.55,1.4) {Snapshot /\\ForecastBatch};
+\node[lab] at (2.55,1.4) {Forecast READY /\\DecisionBatch};
+\node[lab] at (-2.55,-1.4) {DemandRelease,\\telemetry, traffic};
+\node[lab] at (2.55,-1.4) {History / snapshot,\\routing, ApplyResult};
+\draw[flow] (opt.south)--node[lab,right] {ApplyRequest} (sdn.north);
+\draw[both] (sdn.west)--node[lab,above] {OpenFlow 1.3: luật và thống kê} (network.east);
+\node[font=\footnotesize,align=center] at (0,-4.4)
+  {Nét liền: trao đổi dữ liệu hoặc điều khiển OpenFlow.\\
+   Nét đứt: điều phối vòng đời bởi Runner.};
+\end{tikzpicture}
+\caption{Kiến trúc tích hợp; dự báo và quyết định được lưu tại Data trước khi sử dụng ở bước tiếp theo.}
+\label{fig:sdn23-architecture}
+\end{figure}
+Data là đầu mối lưu trữ tập trung, còn SDN chịu trách nhiệm xác lập trạng thái chuyển tiếp thực tế. ML đọc snapshot đã lưu qua Data và ghi dự báo trở lại Data; Optimization chỉ sử dụng batch đã được xác nhận đầy đủ. Network đảm nhiệm phát/thu và đo lưu lượng; Runner lập lịch và đối soát; Testing kiểm tra bằng chứng và tổng hợp kết quả. Trách nhiệm tạo dữ liệu được duy trì thống nhất trong cả hai luồng ngoại tuyến và trực tuyến.
+
+Thông điệp quản trị được truyền qua HTTP/JSON, độc lập với kết nối OpenFlow~1.3 giữa controller và switch. Các host truy cập Data qua giao diện quản trị riêng, tách khỏi fabric được đo, nhằm hạn chế tác động của lưu lượng thu thập lên phép đánh giá.
+
+\subsection{Luồng xử lý dữ liệu ngoại tuyến (Offline)}
+
+Dữ liệu huấn luyện lấy từ lịch Network, gồm kịch bản, seed, nhóm luồng, bin và tốc độ yêu cầu phát. Dữ liệu này không đại diện cho goodput hoặc thời điểm khả dụng trực tuyến. Trước khi tạo mẫu, hệ thống kiểm tra đủ 48 nhóm/bin, thứ tự thời gian, bản ghi trùng và giá trị không hợp lệ.
+
+Dữ liệu được phân tập theo seed/họ lịch trước khi tạo cửa sổ, với tỷ lệ train/validation/test bằng 50/25/25; cấu hình 20 seed tương ứng 10/5/5. Các bản sao của cùng chuỗi được kiểm tra bằng dấu vân tay nội dung. Khi nguồn thiếu mã họ lịch gốc, các lịch cùng seed được nhóm bảo thủ; tính độc lập giữa các họ phải được xác minh trước khi mở rộng suy luận thống kê.
+
+Mỗi mẫu gồm lịch sử $[k-L,k)$ và nhãn $[k,k+H)$. Đặc trưng bao gồm các độ trễ 1--$L$, trung bình, độ lệch chuẩn, cực tiểu, cực đại, xu hướng và mã hóa one-hot nhóm luồng. Bộ tạo đặc trưng được dùng chung khi huấn luyện và suy luận; mã kịch bản, seed và thông tin tương lai không tham gia đặc trưng.
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[y=0.88cm,
+  box/.style={draw,rounded corners=2pt,align=center,text width=3.55cm,minimum height=1.12cm,font=\small,fill=black!3,inner sep=5pt},
+  arr/.style={-{Latex[length=2mm]},line width=.7pt}
+]
+\node[box] (src) at (0,0) {Lịch lưu lượng\\Seed, family và split};
+\node[box] (split) at (4.8,0) {Kiểm tra dữ liệu\\Phân tập theo seed/family};
+\node[box] (window) at (9.6,0) {Tạo cửa sổ $L/H$\\Trích xuất đặc trưng};
+\node[box] (train) at (9.6,-2.1) {Huấn luyện RF\\trên tập train};
+\node[box] (valid) at (4.8,-2.1) {Chọn cấu hình\\bằng validation};
+\node[box] (lock) at (0,-2.1) {Khóa mô hình/cấu hình\\Đánh giá trên test};
+\node[box,text width=7.3cm] (artifact) at (4.8,-4.2)
+  {Artifact triển khai\\Mô hình, thứ tự đặc trưng, $L/H$, $\epsilon$, hash và phiên bản thư viện};
+\draw[arr] (src)--(split);
+\draw[arr] (split)--(window);
+\draw[arr] (window)--(train);
+\draw[arr] (train)--(valid);
+\draw[arr] (valid)--(lock);
+\draw[arr] (lock.south)|-(artifact.west);
+\end{tikzpicture}
+\caption{Quy trình chuẩn bị mô hình ngoại tuyến; tập test không tham gia lựa chọn cấu hình.}
+\label{fig:sdn23-offline}
+\end{figure}
+Random Forest dùng chung cho 48 nhóm được huấn luyện trên train, chọn bằng MAE của vector dự báo trên validation và khóa trước khi chấm test. Hai baseline được đánh giá trên cùng mẫu. Không gộp train với validation để huấn luyện lại. H1 dùng 150 cây, độ sâu tối đa 24 và tối thiểu 4 mẫu tại lá; Moving Average dùng $W=5$.
+
+Gói triển khai khóa mô hình, $L/H$, $\epsilon$, thứ tự đặc trưng, hash SHA-256 và phiên bản thư viện để đối chiếu khi nạp. H5 có mô hình và cấu hình riêng. Kết quả sai số ngoại tuyến được lưu tách biệt với chỉ số truyền dẫn.
+
+\subsection{Luồng điều phối lưu lượng trực tuyến (Online)}
+
+Runner gắn lượt chạy với manifest chứa topology, mô hình, hiệu chuẩn, lịch và các mốc UTC. Data được đăng ký trước khi phát lưu lượng. SDN thiết lập luật ban đầu, xác minh 48 nhóm và đồng bộ trạng thái trước khi mở vòng điều khiển. Trong kỳ đo, mỗi mốc một giây có một kết quả audit; không thực hiện bù các mốc đã trễ. Với $L=30$, chu kỳ đầu đủ lịch sử đo là $k=30$.
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[y=0.88cm,
+  box/.style={draw,rounded corners=2pt,align=center,font=\footnotesize,text width=7.2cm,minimum height=1.05cm,fill=black!3,inner sep=4pt},
+  fail/.style={draw,rounded corners=2pt,align=center,font=\footnotesize,text width=3.45cm,minimum height=1.35cm,inner sep=4pt},
+  arr/.style={-{Latex[length=2mm]},line width=.7pt},
+  reject/.style={-{Latex[length=2mm]},dashed,draw=black!65},
+  lab/.style={font=\scriptsize,fill=white,inner sep=2pt,align=center}
+]
+\node[box] (snap) at (0,0) {Kiểm tra lịch sử $48L$ và trạng thái tuyến\\SDN tạo snapshot; Data xác nhận lưu};
+\node[box] (forecast) at (0,-1.65) {ML dự báo từ snapshot VALID\\ForecastBatch READY: $48H$ dòng};
+\node[box] (opt) at (0,-3.3) {Kiểm tra trạng thái và điều kiện kích hoạt\\MILP và hậu kiểm phương án};
+\node[box] (decision) at (0,-4.95) {Data lưu DecisionBatch đủ 48 nhóm\\Nhận ACK trước khi gửi ApplyRequest};
+\node[box] (apply) at (0,-6.6) {SDN kiểm tra version và deadline\\Cài luật cho các nhóm đổi tuyến};
+\node[box] (verify) at (0,-8.25) {Đọc FlowStats và kiểm tra bộ đếm\\Xác minh tuyến sau thực thi};
+\node[box] (publish) at (0,-9.9) {Công bố RoutingState trước ApplyResult\\Đọc lại Data và hoàn tất audit};
+\foreach \a/\b in {snap/forecast,forecast/opt,opt/decision,decision/apply,apply/verify,verify/publish}
+  \draw[arr] (\a)--(\b);
+\node[fail] (skip) at (6.4,-1.65)
+  {Bỏ qua chu kỳ\\Không đổi tuyến\\Ghi nguyên nhân};
+\draw[reject] (snap.east)--++(.4,0)|-(skip.north);
+\node[lab] at (5.5,-.25) {Không hợp lệ};
+\draw[reject] (forecast.east)--node[lab,above] {Lỗi / quá hạn} (skip.west);
+\draw[reject] (opt.east)--++(.4,0)|-(skip.south);
+\node[lab] at (5.65,-3.0) {Chưa đủ điều kiện};
+\node[fail] (reconcile) at (6.4,-7.45)
+  {Rollback hoặc UNKNOWN\\Khóa điều khiển\\Chờ đối soát};
+\draw[reject] (apply.east)--++(.4,0)|-(reconcile.north);
+\draw[reject] (verify.east)--++(.4,0)|-(reconcile.south);
+\end{tikzpicture}
+\caption{Các bước chính của chu kỳ trực tuyến và nhánh xử lý khi không đủ điều kiện thực thi.}
+\label{fig:sdn23-online}
+\end{figure}
+Quy trình tại Hình~\ref{fig:sdn23-online} gồm sáu bước:
+\begin{enumerate}[label=\textbf{Bước \arabic*.},leftmargin=1.55cm,itemsep=3pt]
+\item \textbf{Chốt đầu vào.} Network công bố cửa sổ đã kết thúc; Data gán thời điểm khả dụng. SDN kết hợp lịch sử nhân quả và tuyến đã xác minh để tạo snapshot đủ 1.440 quan sát với $L=30$.
+\item \textbf{Xác nhận dự báo.} ML kiểm tra snapshot và cấu hình, suy luận rồi gửi đủ $48H$ dòng. Runner đợi batch READY và đối chiếu dữ liệu đọc lại: 48 dòng ở H1 hoặc 240 dòng ở H5.
+\item \textbf{Tối ưu tuyến.} Kiểm tra lại routing version và telemetry. Chỉ xét đổi tuyến khi tải fabric đo được vượt $0{,}85$ trong ba chu kỳ liên tiếp và tải dự kiến vẫn vượt ngưỡng. Nghiệm được hậu kiểm về tuyến, tải, budget, hold-down và deadline.
+\item \textbf{Ghi quyết định.} Data lưu DecisionBatch đủ 48 nhóm trước thực thi. Sau xác nhận tiếp nhận (ACK), chỉ các nhóm đổi tuyến được gửi tới SDN để kiểm tra lại version, deadline và batch đang xử lý.
+\item \textbf{Cài luật, xác minh.} SDN cài luật từ phía đích về nguồn, đọc FlowStats và kiểm tra bộ đếm gói. OpenFlow Barrier không đủ chứng minh tuyến hoạt động. Lỗi được phản ánh bằng kết quả thực tế, rollback hoặc UNKNOWN.
+\item \textbf{Đồng bộ kết quả.} SDN công bố RoutingState trước ApplyResult đủ 48 nhóm. Runner đọc lại và đối soát các mục chờ. Nhóm không đổi tuyến được ghi KEPT; không tăng routing version khi trạng thái chuyển tiếp không đổi.
+\end{enumerate}
+
+Các tham số chính được tổng hợp tại Bảng~\ref{tab:sdn23-control}. Hysteresis sử dụng chênh lệch tuyệt đối $J_{\mathrm{cũ}}-J_{\mathrm{mới}}\ge h$; $h=0{,}05$ không biểu thị tỷ lệ cải thiện 5\%. Hệ số $k_e$ quy đổi tải liên kết, $\epsilon$ hiệu chỉnh dự báo, còn $\lambda$ phạt số nhóm đổi tuyến.
+\begin{table}[H]
+\centering
+\caption{Các tham số của cấu hình điều khiển chính.}
+\label{tab:sdn23-control}
+\small
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Tham số} & \textbf{Giá trị} & \textbf{Ý nghĩa}\\
+\midrule
+$L$, $H$, $\Delta t$ & 30; 1; 1 s & Số cửa sổ lịch sử, số bước dự báo và độ rộng cửa sổ.\\
+$TH$, $N$ & $0{,}85$; 3 & Ngưỡng tải fabric và số chu kỳ liên tiếp cần vượt ngưỡng.\\
+$B$ & 4 nhóm & Số nhóm được phép đổi tuyến tối đa trong một đợt.\\
+$T_{\mathrm{hold}}$ & 10 s & Khoảng khóa tuyến kể từ lần thay đổi thành công gần nhất.\\
+$h$ & $0{,}05$ & Mức giảm tối thiểu của hàm mục tiêu, theo chênh lệch tuyệt đối.\\
+$\lambda$ & $0{,}01$ & Trọng số của chi phí đổi tuyến.\\
+$\epsilon$ & 0 & Hệ số dự phòng của dự báo đã khóa.\\
+$k_e$ (fabric) & $1{,}042$ & Hệ số hiệu chuẩn tải của 16 liên kết fabric có hướng.\\
+Ngân sách tối ưu & 200 ms & Ngân sách xử lý cấu hình cho bộ tối ưu.\\
+Dự trữ áp dụng & 200 ms & Quỹ thời gian cần còn lại để áp dụng sau bước tối ưu.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+Sau kỳ đo, Runner dừng tạo chu kỳ mới và chờ hoàn tất thu nhận gói, gửi dữ liệu và đối soát. Trạng thái lượt chạy chỉ được chốt sau khi kiểm tra các bản tin và kết quả còn chờ; hoàn tất vòng đời không thay thế kết luận về chất lượng truyền dẫn.
+
+\subsection{Thiết kế giao diện và hợp đồng dữ liệu giữa các phân hệ}
+
+Giao diện quy định thành phần tạo dữ liệu, ngữ cảnh sử dụng và điều kiện xác nhận tại mỗi bước, như Bảng~\ref{tab:sdn23-contracts}. PostgreSQL lưu dữ liệu thực nghiệm tập trung. SQLite và outbox cục bộ lưu thông điệp chưa xác nhận để gửi lại, chống trùng và phục hồi sau gián đoạn.
+\begin{table}[H]
+\centering
+\caption{Các hợp đồng dữ liệu chính trong vòng điều khiển.}
+\label{tab:sdn23-contracts}
+\small
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Thông điệp} & \textbf{Luồng trao đổi} & \textbf{Nội dung và điều kiện kiểm tra}\\
+\midrule
+DemandRelease & Network $\rightarrow$ Data & Nhóm luồng, bin, tốc độ yêu cầu phát và thời điểm công bố; Data tự gán thời điểm khả dụng.\\
+Snapshot & SDN $\rightarrow$ Data $\rightarrow$ ML & Lịch sử $48L$, tuyến đã xác minh, thời điểm chốt, chất lượng, version và hash; giữ nguyên nội dung đã công bố.\\
+ForecastBatch & ML $\rightarrow$ Data $\rightarrow$ Optimization & Đủ $48H$ dòng, mỗi nhóm/bin duy nhất, horizon khớp cấu hình; READY sau khi kiểm tra và lưu đầy đủ.\\
+DecisionBatch & Optimization qua Runner $\rightarrow$ Data & Tuyến cũ/mới của đủ 48 nhóm, snapshot/batch liên quan, version kỳ vọng và thời hạn áp dụng.\\
+ApplyRequest & Optimization qua Runner $\rightarrow$ SDN & Cùng định danh quyết định đã lưu; chỉ chứa các nhóm thực sự cần đổi tuyến.\\
+RoutingState / ApplyResult & SDN $\rightarrow$ Data & Công bố tuyến thực tế trước kết quả thực thi; ApplyResult đủ 48 nhóm, trạng thái từng nhóm và bằng chứng xác minh.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\paragraph{Định danh và phiên bản.}
+Thông điệp phải khớp \texttt{run\_id}, snapshot, batch, routing version và hash topology/cấu hình/mô hình. Manifest lưu phiên bản hiệu chuẩn để truy vết cùng lượt chạy.
+
+\paragraph{Thời gian và tính nhân quả.}
+Bin yêu cầu phát lấy gốc từ lúc bắt đầu traffic; bin snapshot và forecast lấy gốc từ lúc bắt đầu đo. Lịch sử thuộc $[k-L,k)$, dự báo thuộc $[k,k+H)$. Bản ghi chỉ được dùng nếu đã khả dụng khi chốt snapshot; dữ liệu đến muộn không bổ sung ngược vào snapshot đã công bố.
+
+\paragraph{Cấu trúc và tính đầy đủ.}
+Snapshot giữ nguyên lớp bao \texttt{\{"sdn":\{\ldots\}\}} và chuỗi byte đã lưu; hash nội dung chuẩn hóa khác hash HTTP. ForecastBatch phải đủ $48H$ dòng duy nhất, đúng horizon và snapshot; mốc forecast là số nguyên chỉ bin, giá trị dự báo dùng Mbps.
+
+\paragraph{Gửi lại và thứ tự công bố.}
+Cùng định danh và nội dung được xác nhận mà không tạo thêm bản ghi; cùng khóa nhưng khác nội dung bị từ chối. Dữ liệu không hợp lệ và xung đột ngữ cảnh được phân biệt bằng HTTP~422 và HTTP~409. Khi mất ACK, hệ thống đọc lại theo định danh trước khi gửi lại nguyên thông điệp; không tạo batch mới hoặc đổi timestamp để vượt kiểm tra hết hạn.
+
+Data nhận DecisionBatch trước thực thi và RoutingState trước ApplyResult. Kết quả từng nhóm gồm APPLIED, KEPT, FAILED, ROLLED\_BACK hoặc UNKNOWN; UNKNOWN không được gán tuyến chưa xác minh. Batch chưa đối soát hoặc trạng thái chưa đồng bộ sẽ khóa chu kỳ tiếp theo.
+
+% Nguon doi chieu: configs/{network,ml,optimization,experiments};
+% optimization/{planner,load_estimator,milp,solver}; integration/orchestration;
+% data/ingestion; ml/{preprocessing,training,inference}; sdn/controller va monitoring.
+% Cap nhat S0/H1/H5: docs/reports/{project-handoff,release-closure-2026-12-09}.md.
+
+\section{Tổ chức thực nghiệm}
+\label{sec:to-chuc-thuc-nghiem}
+\subsection{Môi trường và cấu hình thực nghiệm}
+\subsection{Các kịch bản lưu lượng và quy trình thực nghiệm}
+\subsection{Các phương pháp đối chứng}
+\subsection{Các chỉ tiêu và phương pháp đánh giá}
+
+\section{Kết quả thực nghiệm và đánh giá}
+\label{sec:ket-qua-thuc-nghiem}
+\subsection{Kết quả kiểm tra và hiệu chuẩn môi trường mạng}
+\subsection{Kết quả đánh giá các mô hình dự báo lưu lượng}
+\subsection{Kết quả tối ưu hóa và điều phối lưu lượng mạng}
+\subsection{So sánh hiệu quả giữa các phương án}
+\subsection{Thảo luận kết quả và những hạn chế}

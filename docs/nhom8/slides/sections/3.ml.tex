@@ -1,0 +1,105 @@
+% SECTION ML -- dung truc tiep voi theme HUST cua bo slide hien tai.
+% Khong thay doi headline, frametitle, footline, background hay font cua theme.
+\section{ML}
+\usetikzlibrary{arrows.meta}
+
+\tikzset{
+  mlhtext/.style={inner sep=0pt,outer sep=0pt,align=left,text=hustblack,font=\sffamily},
+  mlhsmall/.style={mlhtext,font=\sffamily\fontsize{9}{12}\selectfont},
+  mlhlabel/.style={mlhtext,text=HUSTGrey,font=\sffamily\fontsize{7.5}{10}\selectfont},
+  mlharrow/.style={-{Latex[length=2mm,width=1.3mm]},draw=hustmain,line width=.9pt},
+  mlhbranch/.style={draw=white!80!hustmain,line width=.6pt},
+  mlhleaf/.style={circle,fill=white,draw=none,inner sep=0pt,minimum size=1.3mm}
+}
+
+\begin{frame}{Thiết kế phân hệ dự báo lưu lượng}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \path[use as bounding box] (0,0) rectangle (14.8,5.45);
+
+  \node[mlhsmall,anchor=west,text=HUSTGrey] at (.15,4.98) {Lịch sử đã hoàn tất};
+  \node[mlhtext,anchor=west,text=hustmain,font=\sffamily\bfseries\fontsize{25}{29}\selectfont] at (.15,4.18) {30 giây};
+  \foreach \xx/\lab in {.15/{$t{-}30$},1.07/{$\cdots$},1.99/{$t{-}2$},2.91/{$t{-}1$}}{
+    \fill[hustmain!7!white] (\xx,3.05) rectangle ++(.78,.56);
+    \node[mlhtext,font=\sffamily\fontsize{8}{10}\selectfont] at (\xx+.39,3.33) {\lab};
+  }
+  \node[mlhlabel,anchor=west] at (.15,2.69) {Tốc độ yêu cầu phát, Mbps};
+
+  \fill[hustmain] (4.96,2.90) rectangle (9.25,5.21);
+  \node[mlhtext,text=white,font=\sffamily\bfseries\fontsize{14}{17}\selectfont] at (7.105,4.72) {Random Forest};
+  \foreach \xx in {5.85,7.105,8.36}{
+    \draw[mlhbranch] (\xx,4.24)--(\xx-.30,3.92)--(\xx-.46,3.62);
+    \draw[mlhbranch] (\xx-.30,3.92)--(\xx-.14,3.62);
+    \draw[mlhbranch] (\xx,4.24)--(\xx+.30,3.92)--(\xx+.14,3.62);
+    \draw[mlhbranch] (\xx+.30,3.92)--(\xx+.46,3.62);
+    \node[mlhleaf,fill=hustaccent!65!white] at (\xx,4.24) {};
+    \node[mlhleaf] at (\xx-.30,3.92) {};
+    \node[mlhleaf] at (\xx+.30,3.92) {};
+    \foreach \off in {-.46,-.14,.14,.46}{\node[mlhleaf,minimum size=1mm] at (\xx+\off,3.62) {};}
+  }
+  \node[mlhtext,text=white,font=\sffamily\fontsize{8}{10}\selectfont] at (7.105,3.19) {150 cây, dùng chung 48 nhóm};
+  \draw[mlharrow] (3.98,4.00)--(4.73,4.00);
+  \draw[mlharrow] (9.47,4.00)--(10.20,4.00);
+
+  \node[mlhsmall,anchor=west,text=HUSTGrey] at (10.48,4.98) {Dự báo H1};
+  \node[mlhtext,anchor=west,text=hustaccent,font=\sffamily\bfseries\fontsize{25}{29}\selectfont] at (10.48,4.18) {1 giây};
+  \fill[hustmain!7!white] (10.48,3.05) rectangle (14.45,3.61);
+  \node[mlhtext,font=\sffamily\fontsize{9}{12}\selectfont] at (12.465,3.33) {$[t,\,t+1)$};
+  \node[mlhlabel,anchor=west] at (10.48,2.69) {48 dự báo mỗi chu kỳ};
+
+  \draw[hustmain!22!white,line width=.5pt] (.15,2.18)--(6.85,2.18);
+  \draw[hustmain!22!white,line width=.5pt] (7.85,2.18)--(14.45,2.18);
+  \node[mlhtext,anchor=north west,text=hustmain,font=\sffamily\bfseries\fontsize{10}{13}\selectfont] at (.15,1.93) {Đặc trưng};
+  \node[mlhsmall,anchor=north west] at (.15,1.48)
+    {Lag 1--30, thống kê cửa sổ,\\xu hướng và mã nhóm luồng};
+  \node[mlhtext,anchor=north west,text=hustmain,font=\sffamily\bfseries\fontsize{10}{13}\selectfont] at (7.85,1.93) {Huấn luyện và kiểm chứng};
+  \node[mlhsmall,anchor=north west] at (7.85,1.48)
+    {Chia theo seed trước khi tạo cửa sổ\\Chọn cấu hình trên validation};
+  \node[mlhtext,anchor=west,font=\sffamily\fontsize{8}{11}\selectfont] at (.15,.24)
+    {Đối chứng: Persistence và Moving Average ($W=5$)};
+\end{tikzpicture}
+\speakernote{Dự báo tốc độ yêu cầu phát của từng nhóm từ 30 cửa sổ đã hoàn tất. Random Forest dùng chung cho 48 nhóm, có mã nhóm trong đặc trưng. Chia dữ liệu theo seed trước khi tạo cửa sổ và dùng validation để chọn cấu hình. Cấu hình H1 dự báo một giây tới, cập nhật mỗi giây. Nguồn: configs/ml/selected.yaml và ml/preprocessing/features.py, main@db9ca027.}
+\end{frame}
+
+\begin{frame}{Kết quả phân hệ ML}
+\begin{columns}[T,onlytextwidth]
+  \begin{column}{.45\textwidth}
+    {\color{hustmain}\bfseries\fontsize{10.5}{14}\selectfont MAE trên validation, H1\par}
+    \vspace{5mm}
+    {\color{hustmain}\bfseries\fontsize{35}{39}\selectfont 0,05455\par}
+    \vspace{1mm}
+    {\color{hustmain}\fontsize{12}{15}\selectfont Mbps\par}
+    \vspace{3mm}
+    {\color{HUSTGrey}\fontsize{8}{11}\selectfont Đánh giá trên lịch phát tổng hợp\par}
+  \end{column}
+  \begin{column}{.48\textwidth}
+    {\color{hustmain}\bfseries\fontsize{10.5}{14}\selectfont Kết quả tích hợp\par}
+    \vspace{3mm}
+    {\color{HUSTGrey}\fontsize{8}{11}\selectfont Batch READY qua PostgreSQL\par}
+    \vspace{3mm}
+    \begin{tikzpicture}[x=1cm,y=1cm]
+      \path[use as bounding box] (0,0) rectangle (7.0,2.25);
+      \node[mlhtext,anchor=west,font=\sffamily\bfseries\fontsize{9}{12}\selectfont] at (0,1.77) {H1};
+      \fill[hustaccent] (.75,1.56) rectangle (1.57,1.98);
+      \node[mlhtext,anchor=west,font=\sffamily\bfseries\fontsize{11}{14}\selectfont] at (1.80,1.77) {48};
+      \node[mlhtext,anchor=west,font=\sffamily\bfseries\fontsize{9}{12}\selectfont] at (0,1.02) {H5};
+      \fill[hustmain] (.75,.81) rectangle (4.85,1.23);
+      \node[mlhtext,anchor=west,font=\sffamily\bfseries\fontsize{11}{14}\selectfont] at (5.08,1.02) {240};
+      \node[mlhlabel,anchor=west] at (.75,.31) {Số dự báo mỗi batch ($48\times H$)};
+    \end{tikzpicture}
+  \end{column}
+\end{columns}
+\vspace{4mm}
+{\setlength{\fboxsep}{2.5mm}%
+\noindent\colorbox{hustmain!6!white}{%
+  \parbox{\dimexpr\textwidth-5mm\relax}{%
+    {\color{hustmain}\bfseries\fontsize{9.5}{12}\selectfont
+      Random Forest: MAE validation thấp nhất ở cả H1 và H5\par}
+    \vspace{2.5mm}
+    {\fontsize{9}{12}\selectfont
+      \textbf{H1:} $L=30$, $H=1$, $\epsilon=0$\par
+      \textbf{H5:} $L=30$, $H=5$, $\epsilon=0$\par}
+  }%
+}}
+\speakernote{Chọn Random Forest theo pooled vector MAE trên validation. Ở H1: RF 0,05455; Moving Average W=5 là 0,05855; Persistence 0,06724 Mbps. Ở H5: RF 0,05830; Moving Average W=5 là 0,06402; Persistence 0,07146 Mbps. RF thấp nhất trong ba mô hình ở từng horizon. Giữ hai mô hình riêng cùng L=30 giây, epsilon=0; H1 dự báo 1 giây, H5 dự báo 5 giây. Cả hai dùng 150 cây, max_depth=24, min_samples_leaf=4. H1 là mặc định, H5 là cấu hình so sánh. Các kết quả này không chứng minh tối ưu trên toàn bộ lưới L,H; mỗi artifact lưu một RF trial. Nguồn: ml/saved_models/offline-L30-H1/validation.json, ml/saved_models/offline-L30-H5/validation.json và deployment.yaml tương ứng, main@db9ca027.}
+\end{frame}

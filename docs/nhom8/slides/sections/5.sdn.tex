@@ -1,0 +1,472 @@
+
+
+\usetikzlibrary{arrows.meta, positioning, calc}
+
+% SDN presentation palette
+\definecolor{SDNNavy}{HTML}{053263}
+\definecolor{SDNLight}{HTML}{EDF2F8}
+\definecolor{SDNBorder}{HTML}{CBD6E3}
+\definecolor{SDNGreen}{HTML}{19835D}
+\definecolor{SDNRed}{HTML}{C8102E}
+\definecolor{SDNMuted}{HTML}{536579}
+\definecolor{SDNGray}{HTML}{B8C3D0}
+
+\section{SDN}
+
+% =========================================================
+% SLIDE 1: SDN ARCHITECTURE & EXECUTION PIPELINE
+% =========================================================
+\begin{frame}[t]{Thiết kế thực thi và xác minh tuyến}
+
+\vspace{-0.25cm}
+
+{\small\color{SDNNavy}\textbf{
+    Từ quyết định tối ưu đến hành vi chuyển tiếp thực tế
+}}
+
+\vspace{0.08cm}
+
+\centering
+\resizebox{0.78\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\small,
+    yscale=0.92,
+    transform shape,
+    input/.style={
+        draw=SDNBorder,
+        fill=SDNLight,
+        rounded corners=3pt,
+        text width=3.45cm,
+        minimum width=3.65cm,
+        minimum height=0.85cm,
+        align=center,
+        inner sep=4pt
+    },
+    stage/.style={
+        draw=SDNBorder,
+        fill=white,
+        rounded corners=3pt,
+        text width=3.0cm,
+        minimum height=1.42cm,
+        align=left,
+        inner sep=4pt
+    },
+    arrow/.style={
+        -{Stealth[length=2mm]},
+        thick,
+        draw=SDNMuted
+    }
+]
+
+% ---------------------------------------------------------
+% INPUT MODULES
+% ---------------------------------------------------------
+
+\node[input] (data) at (-4.3,0) {
+    \textcolor{SDNNavy}{\textbf{Data API}}\\[2pt]
+    \scriptsize Lịch sử nhu cầu lưu lượng
+};
+
+\node[input] (runner) at (0,0) {
+    \textcolor{SDNNavy}{\textbf{Runner}}\\[2pt]
+    \scriptsize Điều phối / Readiness
+};
+
+\node[input] (opt) at (4.3,0) {
+    \textcolor{SDNNavy}{\textbf{Optimization}}\\[2pt]
+    \scriptsize Quyết định đổi tuyến
+};
+
+% ---------------------------------------------------------
+% CONTROLLER CONTAINER
+% ---------------------------------------------------------
+
+\draw[
+    fill=SDNLight!55,
+    draw=SDNNavy,
+    rounded corners=4pt,
+    line width=0.8pt
+]
+(-6.2,-3.48) rectangle (6.2,-1.02);
+
+% Controller header
+\fill[SDNNavy,rounded corners=3pt]
+    (-6.2,-1.02) rectangle (6.2,-1.57);
+
+\node[
+    text=white,
+    font=\small\bfseries
+] at (0,-1.30) {
+    SDN CONTROLLER -- OS-Ken
+};
+
+% Input connections
+\draw[arrow] (data.south) -- (-4.3,-1.02);
+\draw[arrow] (runner.south) -- (0,-1.02);
+\draw[arrow] (opt.south) -- (4.3,-1.02);
+
+% ---------------------------------------------------------
+% CONTROLLER PROCESSING STAGES
+% ---------------------------------------------------------
+
+\node[stage] (snapshot) at (-4.25,-2.50) {
+    \textcolor{SDNNavy}{
+        \textbf{01. Snapshot}
+    }\\[5pt]
+    \scriptsize
+    Chốt lịch sử L30\\[2pt]
+    1.440 quan sát\\[2pt]
+    Trạng thái định tuyến
+};
+
+\node[stage] (validate) at (0,-2.50) {
+    \textcolor{SDNNavy}{
+        \textbf{02. Validate}
+    }\\[5pt]
+    \scriptsize
+    Freshness: $T_{\mathrm{stale}}=2$s\\[2pt]
+    Hold-down: $T_{\mathrm{hold}}=10$s\\[2pt]
+    Version, deadline, $B=4$
+};
+
+\node[stage] (apply) at (4.25,-2.50) {
+    \textcolor{SDNNavy}{
+        \textbf{03. Apply \& Verify}
+    }\\[5pt]
+    \scriptsize
+    Cài rule downstream-first\\[2pt]
+    FlowStats và counter\\[2pt]
+    Commit hoặc rollback
+};
+
+\draw[arrow] (snapshot.east) -- (validate.west);
+\draw[arrow] (validate.east) -- (apply.west);
+
+% ---------------------------------------------------------
+% SOUTHBOUND INTERFACE
+% ---------------------------------------------------------
+
+\draw[
+    {Stealth[length=2mm]}-{Stealth[length=2mm]},
+    thick,
+    SDNMuted
+]
+(0,-3.48) -- (0,-4.12);
+
+\node[
+    anchor=west,
+    font=\scriptsize,
+    text=SDNMuted
+] at (0.2,-3.80) {
+    OpenFlow 1.3
+};
+
+% ---------------------------------------------------------
+% DATA PLANE
+% ---------------------------------------------------------
+
+\node[
+    draw=SDNBorder,
+    fill=SDNLight,
+    rounded corners=3pt,
+    text width=11.8cm,
+    minimum width=12.4cm,
+    minimum height=0.92cm,
+    inner sep=3pt,
+    align=center
+] (ovs) at (0,-4.62) {
+    \textcolor{SDNNavy}{
+        \textbf{DATA PLANE -- Open vSwitch}
+    }\\[1pt]
+    \scriptsize
+    6 switch \quad$\mid$\quad
+    8 host \quad$\mid$\quad
+    48 nhóm luồng \quad$\mid$\quad
+    96 tuyến ứng viên
+};
+
+\end{tikzpicture}%
+}
+
+\vspace{0.02cm}
+
+\begin{beamercolorbox}[
+    wd=\textwidth,
+    sep=2pt,
+    center
+]{normal text}
+    \footnotesize
+    \textcolor{SDNNavy}{\textbf{Phản hồi về Data:}}
+    Snapshot cho ML;
+    RoutingState và ApplyResult cho vòng điều khiển tiếp theo.
+\end{beamercolorbox}
+
+\end{frame}
+
+
+% =========================================================
+% SLIDE 2: LIVE ROUTE SWITCHING & VALIDATION RESULTS
+% =========================================================
+\begin{frame}[t]{Kết quả phân hệ SDN}
+
+\vspace{-0.45cm}
+
+{\small\color{SDNNavy}\textbf{
+    Minh họa chuyển tuyến thực tế -- Flow \texttt{0x103}
+}}
+
+\vspace{0.02cm}
+
+% ---------------------------------------------------------
+% BEFORE / AFTER TOPOLOGY
+% ---------------------------------------------------------
+
+\centering
+\resizebox{0.85\textwidth}{!}{%
+\begin{tikzpicture}[
+    sw/.style={
+        fill=SDNNavy,
+        text=white,
+        rounded corners=3pt,
+        minimum width=0.7cm,
+        minimum height=0.48cm,
+        font=\small\bfseries,
+        inner sep=3pt
+    },
+    inactive/.style={
+        sw,
+        fill=SDNGray
+    },
+    activepath/.style={
+        draw=SDNNavy,
+        line width=2.2pt
+    },
+    newpath/.style={
+        draw=SDNGreen,
+        line width=2.2pt
+    },
+    oldpath/.style={
+        draw=SDNGray,
+        line width=0.9pt,
+        dashed
+    },
+    cardlabel/.style={
+        text width=4.9cm,
+        align=center,
+        inner sep=0pt
+    }
+]
+
+% ================== BEFORE ==================
+
+\begin{scope}[xshift=-3.45cm]
+
+    \draw[
+        rounded corners=4pt,
+        fill=SDNLight!50,
+        draw=SDNBorder
+    ] (-2.85,-1.25) rectangle (2.85,1.25);
+
+    \node[
+        cardlabel,
+        font=\small\bfseries,
+        text=SDNNavy
+    ] at (0,0.97) {
+        TRƯỚC -- Tuyến $P_1$
+    };
+
+    % Path lines behind nodes
+    \draw[activepath]
+        (-2.15,0) -- (0,0.48) -- (2.15,0);
+
+    \draw[oldpath]
+        (-2.15,0) -- (0,-0.48) -- (2.15,0);
+
+    % Switches
+    \node[sw] at (-2.15,0) {e1};
+    \node[sw] at (0,0.48) {c1};
+    \node[inactive] at (0,-0.48) {c2};
+    \node[sw] at (2.15,0) {e2};
+
+    \node[
+        font=\scriptsize,
+        text=SDNNavy
+    ] at (-1.2,0.42) {
+        port 3
+    };
+
+    \node[
+        cardlabel,
+        font=\scriptsize\bfseries,
+        text=SDNNavy
+    ] at (0,-0.87) {
+        \texttt{output:3}
+        \quad$\mid$\quad
+        state version 2
+    };
+
+\end{scope}
+
+% ================== TRANSITION ARROW ==================
+
+\draw[
+    -{Stealth[length=3mm]},
+    line width=1.5pt,
+    SDNNavy
+] (-0.42,0) -- (0.42,0);
+
+% ================== AFTER ==================
+
+\begin{scope}[xshift=3.45cm]
+
+    \draw[
+        rounded corners=4pt,
+        fill=SDNGreen!4,
+        draw=SDNBorder
+    ] (-2.85,-1.25) rectangle (2.85,1.25);
+
+    \node[
+        cardlabel,
+        font=\small\bfseries,
+        text=SDNGreen
+    ] at (0,0.97) {
+        SAU -- Tuyến $P_2$
+    };
+
+    % Path lines behind nodes
+    \draw[oldpath]
+        (-2.15,0) -- (0,0.48) -- (2.15,0);
+
+    \draw[newpath]
+        (-2.15,0) -- (0,-0.48) -- (2.15,0);
+
+    % Switches
+    \node[sw] at (-2.15,0) {e1};
+    \node[inactive] at (0,0.48) {c1};
+    \node[sw,fill=SDNGreen] at (0,-0.48) {c2};
+    \node[sw] at (2.15,0) {e2};
+
+    \node[
+        font=\scriptsize,
+        text=SDNGreen
+    ] at (-1.2,-0.43) {
+        port 4
+    };
+
+    \node[
+        cardlabel,
+        font=\scriptsize\bfseries,
+        text=SDNGreen
+    ] at (0,-0.87) {
+        \texttt{output:4}
+        \quad$\mid$\quad
+        state version 3
+    };
+
+\end{scope}
+
+\end{tikzpicture}%
+}
+
+\vspace{0.05cm}
+
+% ---------------------------------------------------------
+% TWO-PHASE INSTALLATION PIPELINE
+% ---------------------------------------------------------
+
+\resizebox{0.90\textwidth}{!}{%
+\begin{tikzpicture}[
+    process/.style={
+        rounded corners=2pt,
+        fill=SDNNavy,
+        text=white,
+        text width=1.9cm,
+        minimum height=0.60cm,
+        minimum width=2.15cm,
+        font=\scriptsize\bfseries,
+        align=center,
+        inner sep=4pt
+    },
+    arr/.style={
+        -{Stealth[length=1.8mm]},
+        draw=SDNMuted,
+        thick
+    },
+    node distance=0.32cm
+]
+
+\node[process] (p1) {Downstream};
+\node[process,right=of p1] (p2) {Barrier};
+\node[process,right=of p2] (p3) {Source edge};
+\node[process,right=of p3] (p4) {FlowStats};
+\node[process,right=of p4,fill=SDNGreen] (p5) {Commit};
+
+\draw[arr] (p1) -- (p2);
+\draw[arr] (p2) -- (p3);
+\draw[arr] (p3) -- (p4);
+\draw[arr] (p4) -- (p5);
+
+\end{tikzpicture}%
+}
+
+\vspace{0.08cm}
+
+% ---------------------------------------------------------
+% KEY PERFORMANCE / VERIFICATION METRICS
+% ---------------------------------------------------------
+
+\resizebox{0.85\textwidth}{!}{%
+\begin{tikzpicture}[
+    metric/.style={
+        rounded corners=3pt,
+        fill=SDNLight,
+        text width=2.5cm,
+        minimum width=2.85cm,
+        minimum height=0.76cm,
+        align=center,
+        inner sep=4pt
+    }
+]
+
+\node[metric] at (0,0) {
+    {\Large\color{SDNNavy}\textbf{205/205}}\\[1pt]
+    \scriptsize Regression PASS
+};
+
+\node[metric] at (3.20,0) {
+    {\Large\color{SDNNavy}\textbf{48/48}}\\[1pt]
+    \scriptsize Flows VERIFIED
+};
+
+\node[metric] at (6.40,0) {
+    {\Large\color{SDNNavy}\textbf{62/62}}\\[1pt]
+    \scriptsize Snapshot persisted
+};
+
+\node[metric] at (9.60,0) {
+    {\Large\color{SDNNavy}\textbf{3/3}}\\[1pt]
+    \scriptsize PostgreSQL PASS
+};
+
+\end{tikzpicture}%
+}
+
+\vspace{0.06cm}
+
+% ---------------------------------------------------------
+% LIVE RESULTS & LIMITATIONS
+% ---------------------------------------------------------
+
+\begin{minipage}{0.98\textwidth}
+    \scriptsize
+    \textcolor{SDNNavy}{\textbf{Thực nghiệm:}}
+    430,44s; 11/42 yêu cầu APPLIED;
+    31 yêu cầu STALE bị chặn an toàn.\\[2pt]
+    \textcolor{SDNNavy}{\textbf{Khả năng phục hồi:}}
+    Rollback, restart recovery, durable outbox;
+    F09--F12 live PASS (đơn seed).
+\end{minipage}
+
+\vspace{0.06cm}
+
+\end{frame}

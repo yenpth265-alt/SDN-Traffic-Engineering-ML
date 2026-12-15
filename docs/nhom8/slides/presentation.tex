@@ -1,0 +1,75 @@
+% !TEX program = xelatex
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{tikz}
+\usetheme[
+  color=blue,
+  font=lato,
+  titlefont=same,
+  footerlogo=mark,
+  bar=thin,
+  titlepage=cover,
+  sectionpage=panel,
+  numbering=fraction,
+  progressbar=on,
+  lang=vi,
+  footermeta=on
+]{HUST}
+
+\input{hust-setup}
+
+\title[Tối ưu hóa điều phối lưu lượng mạng SDN bằng ML]{
+    TỐI ƯU HÓA ĐIỀU PHỐI LƯU LƯỢNG\\
+    MẠNG SDN BẰNG ML
+}
+
+\subtitle{
+    ML-Driven Traffic Engineering for SDN Networks
+}
+
+\author[Nhóm 8 -- MI4060]{
+    \texorpdfstring{
+        \textbf{Nhóm 8}\\[2pt]
+        \scriptsize
+        \begin{tabular}{@{}ll@{}}
+            Phan Thị Hải Yến -- 202419124 & Trần Quang Đăng -- 202419039 \\
+            Nguyễn Đức Thành -- 202419099 & Hồ Thị Trang Uyên -- 202419118 \\
+            Nguyễn Hồng Vân -- 202419119 & Phạm Thùy An -- 202419023
+        \end{tabular}
+    }{Nhóm 8: Phan Thị Hải Yến , Trần Quang Đăng, Nguyễn Đức Thành, Hồ Thị Trang Uyên, Nguyễn Hồng Vân, Phạm Thùy An}
+}
+
+\institute[HUST]{
+    \scriptsize
+    Học phần: Hệ thống \& Mạng máy tính (MI4060) -- Mã lớp: 174386 \\ [2pt]
+    Giảng viên hướng dẫn: TS. Ngô Thị Hiền
+}
+
+
+\begin{document}
+
+\hustsetup{slogantext={}}
+\begin{frame}[plain,noframenumbering]
+    \titlepage
+\end{frame}
+
+\begin{frame}[noprogressbar]{Nội dung trình bày}
+    \tableofcontents
+\end{frame}
+
+\input{sections/1.tongquan.tex}
+\input{sections/2.networkdata.tex}
+\input{sections/3.ml.tex}
+\input{sections/4.optimization.tex}
+\input{sections/5.sdn.tex}
+\input{sections/6.kiemthu.tex}
+
+\begin{hustdarkframe}
+    \centering
+    \vspace*{0.2\paperheight}
+    {\Huge\bfseries\color{white}
+    CẢM ƠN ĐÃ LẮNG NGHE!\par}
+    \vspace{1.5em}
+    {\large\color{white!85} Hỏi đáp\par}
+\end{hustdarkframe}
+
+\end{document}

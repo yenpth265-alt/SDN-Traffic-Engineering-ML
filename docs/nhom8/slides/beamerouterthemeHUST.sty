@@ -1,0 +1,907 @@
+
+%% beamerouterthemeHUST.sty -- Outer layout: header band, frametitle, footer for HUST theme
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{beamerouterthemeHUST}[2026/10/26 HUST Beamer outer theme]
+
+\mode<presentation>
+
+\RequirePackage{tikz}
+
+%% Disable navigation symbols for clean presentation
+\setbeamertemplate{navigation symbols}{}
+
+%% Margins
+\setbeamersize{text margin left=\hust@fW{mL}, text margin right=\hust@fW{mL}}
+
+%% ----------------------------------------------------------- Progress Bar & Section Tracking
+\def\hust@nav@totalsecs{0}
+
+\newcommand{\hust@read@nav}{%
+  \ifnum\beamer@totalheads>0\relax
+    \begingroup
+      \def\slideentry##1##2##3##4##5##6{}%
+      \def\beamer@framepages##1##2{}%
+      \def\beamer@sectionpages##1##2{}%
+      \def\beamer@subsectionpages##1##2{}%
+      \def\beamer@partpages##1##2{}%
+      \def\beamer@documentpages##1{}%
+      \def\sectionentry##1##2##3##4##5{%
+        \global\expandafter\def\csname hust@nav@sectitle@##1\endcsname{##4}%
+        \def\hust@tmp@short{##2}%
+        \ifx\hust@tmp@short\@empty
+          \global\expandafter\def\csname hust@nav@secshort@##1\endcsname{##4}%
+        \else
+          \global\expandafter\def\csname hust@nav@secshort@##1\endcsname{##2}%
+        \fi
+        \global\expandafter\def\csname hust@nav@secpage@##1\endcsname{##3}%
+        \ifcsname hust@nav@subcount@##1\endcsname\else
+          \global\expandafter\def\csname hust@nav@subcount@##1\endcsname{0}%
+        \fi
+        \ifnum##1>\hust@nav@totalsecs\relax
+          \xdef\hust@nav@totalsecs{##1}%
+        \fi
+      }%
+      \def\beamer@subsectionentry##1##2##3##4##5{%
+        \global\expandafter\def\csname hust@nav@subcount@##2\endcsname{##3}%
+        \global\expandafter\def\csname hust@nav@subpage@##2@##3\endcsname{##4}%
+      }%
+      \gdef\hust@nav@totalsecs{0}%
+      \dohead
+    \endgroup
+  \fi
+}
+
+\newdimen\hust@sec@w
+\newdimen\hust@bar@w
+\newdimen\hust@bar@gap
+\newdimen\hust@bar@pad
+\newdimen\hust@bar@step
+\newdimen\hust@bar@avail
+\newdimen\hust@sec@xl
+\newdimen\hust@sec@xr
+\newdimen\hust@sec@xm
+\newdimen\hust@bar@xl
+\newdimen\hust@bar@xr
+\newdimen\hust@bar@ybot
+\newdimen\hust@bar@ytop
+\newcount\hust@sec@idx
+\newcount\hust@sub@idx
+\newcount\hust@sec@total
+\newcount\hust@sub@total
+
+\newsavebox\hust@prog@cachebox
+\newsavebox\hust@prog@lblbox
+\def\hust@prog@cachekey{}
+
+\newcommand{\hust@draw@subbars@active}{%
+  \ifnum\hust@sub@idx>\hust@sub@total\else
+    \setlength{\hust@bar@xl}{\dimexpr\hust@bar@pad + \hust@bar@step * \numexpr\hust@sub@idx - 1\relax\relax}%
+    \ifcsname hust@nav@subpage@\the\hust@sec@idx @\the\hust@sub@idx\endcsname
+      \expandafter\let\expandafter\hust@cur@subpage\csname hust@nav@subpage@\the\hust@sec@idx @\the\hust@sub@idx\endcsname
+    \else
+      \def\hust@cur@subpage{}%
+    \fi
+    \rlap{%
+      \kern\hust@bar@xl
+      \raise 2pt\hbox{%
+        \ifnum\hust@sub@idx=\c@subsection\relax
+          \textcolor{hustyellow}{\vrule width \hust@bar@w height 1.5pt depth 0pt}%
+        \else
+          \ifx\hust@colname\hust@col@red
+            \textcolor{hustlightred}{\vrule width \hust@bar@w height 1.5pt depth 0pt}%
+          \else
+            \textcolor{hustlightblue}{\vrule width \hust@bar@w height 1.5pt depth 0pt}%
+          \fi
+        \fi
+      }%
+    }%
+    \ifx\hust@cur@subpage\@empty\else
+      \rlap{%
+        \kern\hust@bar@xl
+        \raise 2pt\hbox{\hyperlink{Navigation\hust@cur@subpage}{\phantom{\rule{\hust@bar@w}{4pt}}}}%
+      }%
+    \fi
+    \advance\hust@sub@idx by 1\relax
+    \expandafter\hust@draw@subbars@active
+  \fi
+}
+
+\newcommand{\hust@draw@subbars@inactive}{%
+  \ifnum\hust@sub@idx>\hust@sub@total\else
+    \setlength{\hust@bar@xl}{\dimexpr\hust@bar@pad + \hust@bar@step * \numexpr\hust@sub@idx - 1\relax\relax}%
+    \ifcsname hust@nav@subpage@\the\hust@sec@idx @\the\hust@sub@idx\endcsname
+      \expandafter\let\expandafter\hust@cur@subpage\csname hust@nav@subpage@\the\hust@sec@idx @\the\hust@sub@idx\endcsname
+    \else
+      \def\hust@cur@subpage{}%
+    \fi
+    \rlap{%
+      \kern\hust@bar@xl
+      \raise 2pt\hbox{\textcolor{hustgray}{\vrule width \hust@bar@w height 1.5pt depth 0pt}}%
+    }%
+    \ifx\hust@cur@subpage\@empty\else
+      \rlap{%
+        \kern\hust@bar@xl
+        \raise 2pt\hbox{\hyperlink{Navigation\hust@cur@subpage}{\phantom{\rule{\hust@bar@w}{4pt}}}}%
+      }%
+    \fi
+    \advance\hust@sub@idx by 1\relax
+    \expandafter\hust@draw@subbars@inactive
+  \fi
+}
+
+\newdimen\hust@prog@texty
+
+\newcommand{\hust@render@secloop}{%
+  \ifnum\hust@sec@idx>\hust@sec@total\else
+    \ifcsname hust@nav@secshort@\the\hust@sec@idx\endcsname
+      \expandafter\let\expandafter\hust@cur@stitle\csname hust@nav@secshort@\the\hust@sec@idx\endcsname
+    \else
+      \def\hust@cur@stitle{}%
+    \fi
+    \ifcsname hust@nav@secpage@\the\hust@sec@idx\endcsname
+      \expandafter\let\expandafter\hust@cur@spage\csname hust@nav@secpage@\the\hust@sec@idx\endcsname
+    \else
+      \def\hust@cur@spage{}%
+    \fi
+    \ifcsname hust@nav@subcount@\the\hust@sec@idx\endcsname
+      \hust@sub@total=\csname hust@nav@subcount@\the\hust@sec@idx\endcsname\relax
+    \else
+      \hust@sub@total=0\relax
+    \fi
+    \ifnum\hust@sec@idx=\c@section\relax
+      \def\hust@p@bgcol{hustmain}%
+      \def\hust@p@fgcol{white}%
+    \else
+      \def\hust@p@bgcol{white}%
+      \def\hust@p@fgcol{hustblack}%
+    \fi
+    \setbox\hust@prog@lblbox=\hbox{%
+      \fontsize{6pt}{6.8pt}\selectfont\bfseries
+      \color{\hust@p@fgcol}%
+      \husttruncateto{\dimexpr\hust@sec@w - 4.5pt\relax}{\fontsize{6pt}{6.8pt}\selectfont\bfseries}{\hust@cur@stitle}%
+    }%
+    \hbox to \hust@sec@w{%
+      \rlap{\textcolor{\hust@p@bgcol}{\vrule width \hust@sec@w height \hust@prog@h depth 0pt}}%
+      \rlap{\raise\dimexpr \hust@prog@h * 6 / 10 - 0.5\ht\hust@prog@lblbox + 0.5\dp\hust@prog@lblbox\relax\hbox to \hust@sec@w{\hfil\box\hust@prog@lblbox\hfil}}%
+      \ifx\hust@cur@spage\@empty\else
+        \rlap{\hyperlink{Navigation\hust@cur@spage}{\phantom{\rule{\hust@sec@w}{\hust@prog@h}}}}%
+      \fi
+      \ifnum\hust@sub@total>0\relax
+        \setlength{\hust@bar@pad}{4pt}%
+        \setlength{\hust@bar@gap}{2.2pt}%
+        \setlength{\hust@bar@avail}{\dimexpr\hust@sec@w - 2\hust@bar@pad - \hust@bar@gap * \numexpr\hust@sub@total - 1\relax\relax}%
+        \setlength{\hust@bar@w}{\dimexpr\hust@bar@avail / \hust@sub@total\relax}%
+        \setlength{\hust@bar@step}{\dimexpr\hust@bar@w + \hust@bar@gap\relax}%
+        \hust@sub@idx=1\relax
+        \ifnum\hust@sec@idx=\c@section\relax
+          \hust@draw@subbars@active
+        \else
+          \hust@draw@subbars@inactive
+        \fi
+      \fi
+      \rlap{\kern\dimexpr\hust@sec@w - 0.4pt\relax\textcolor{hustgrayline!40}{\vrule width 0.4pt height \hust@prog@h depth 0pt}}%
+      \hfil
+    }%
+    \advance\hust@sec@idx by 1\relax
+    \expandafter\hust@render@secloop
+  \fi
+}
+
+\newcommand{\hust@render@progressbar}{%
+  \ifnum\hust@nav@totalsecs=0\relax
+    \hust@read@nav
+  \fi
+  \hust@sec@total=\hust@nav@totalsecs\relax
+  \ifnum\hust@sec@total>0\relax
+    \edef\hust@prog@wantkey{\the\c@section:\the\c@subsection:\the\hust@sec@total:\hust@colname:\the\dimexpr\hust@prog@h\relax}%
+    \ifx\hust@prog@wantkey\hust@prog@cachekey\else
+      \setlength{\hust@sec@w}{\dimexpr\paperwidth / \hust@sec@total\relax}%
+      \global\setbox\hust@prog@cachebox=\hbox to \paperwidth{%
+        \hust@sec@idx=1\relax
+        \hust@render@secloop
+        \hss
+      }%
+      \global\let\hust@prog@cachekey\hust@prog@wantkey
+    \fi
+    \copy\hust@prog@cachebox
+  \fi
+}
+
+\newdimen\hust@cur@progh
+\newif\ifhust@framenoprogressbar
+\hust@framenoprogressbarfalse
+
+\define@key{beamerframe}{noprogressbar}[]{\global\hust@framenoprogressbartrue}
+
+\newcommand{\hust@eval@progh}{%
+  \hust@cur@progh=0pt\relax
+  \ifx\hust@progressbar\hust@opt@on
+    \hust@cur@progh=\dimexpr\hust@prog@h\relax
+    \ifnum\c@section=0\relax
+      \hust@cur@progh=0pt\relax
+    \fi
+    \ifhust@framenoprogressbar
+      \hust@cur@progh=0pt\relax
+    \fi
+  \fi
+}
+
+
+%% ----------------------------------------------------------- Header / Headline
+\def\hust@hdr@pagenumber{pagenumber}
+\def\hust@hdr@logo{logo}
+\newsavebox\hust@hdr@rightbox
+\newsavebox\hust@hdr@tmpbox
+\newsavebox\hust@hdr@logocache
+\def\hust@hdr@logokey{}
+\newdimen\hust@cur@bandH
+\newdimen\hust@cur@headerB
+\newdimen\hust@title@avail@w
+\newdimen\hust@hdr@accentH
+
+\newcommand{\hust@eval@header@dims}{%
+  \def\hust@bar@thick{thick}%
+  \ifx\hust@bar\hust@bar@thick
+    \setlength{\hust@cur@bandH}{\hust@fH{bandB}}%
+    \setlength{\hust@cur@headerB}{\hust@fH{thickB}}%
+  \else
+    \setlength{\hust@cur@bandH}{\hust@fH{bandThinB}}%
+    \setlength{\hust@cur@headerB}{\hust@fH{thinB}}%
+  \fi
+  \sbox\hust@hdr@rightbox{}%
+  \ifx\hust@headerright\hust@hdr@pagenumber
+    \ifx\hust@numbering\hust@num@none\else
+      \sbox\hust@hdr@rightbox{%
+        {\usebeamerfont{frametitle}\color{hustsubyellow}\strut%
+          \ifx\hust@numbering\hust@num@fraction
+            \insertframenumber/\inserttotalframenumber
+          \else
+            \insertframenumber
+          \fi
+        \strut}%
+      }%
+    \fi
+  \else\ifx\hust@headerright\hust@hdr@logo
+    \ifx\hust@headerlogo\@empty\else
+      \edef\hust@want@logokey{\hust@headerlogo:\the\hust@cur@bandH}%
+      \ifx\hust@want@logokey\hust@hdr@logokey\else
+        \global\setbox\hust@hdr@logocache=\hbox{%
+          \begingroup
+            \setlength{\fboxsep}{1.4pt}%
+            \colorbox{white}{%
+              \hust@use@cachedimg{hdrlogo:\hust@want@logokey}{height=\dimexpr\hust@cur@bandH - 8.0pt\relax,keepaspectratio}{\hust@headerlogo}%
+            }%
+          \endgroup
+        }%
+        \global\let\hust@hdr@logokey\hust@want@logokey
+      \fi
+      \sbox\hust@hdr@rightbox{\copy\hust@hdr@logocache}%
+    \fi
+  \fi\fi
+  \ifdim\wd\hust@hdr@rightbox>0pt\relax
+    \setlength{\hust@title@avail@w}{\dimexpr\paperwidth - 2\hust@fW{mL} - \wd\hust@hdr@rightbox - 0.8em\relax}%
+  \else
+    \setlength{\hust@title@avail@w}{\dimexpr\paperwidth - 2\hust@fW{mL}\relax}%
+  \fi
+}
+
+\defbeamertemplate*{headline}{HUST}{%
+  \leavevmode%
+  \hust@eval@progh
+  \hust@eval@header@dims
+  \setbox\hust@hdr@tmpbox=\hbox to 0pt{%
+    %% Optional diagonal rounded-diamond texture from HUST Brand Guidebook Page 1 (compact bottom-right accent)
+    \ifx\hust@framebg\hust@opt@on
+      \ifhust@fast\else
+        \hust@resolve@diagimg
+        \def\hust@cur@framebgh{%
+          \ifx\hust@framebg@height\hust@val@auto
+            \ifhust@wide 0.26\paperheight\else 0.24\paperheight\fi
+          \else
+            \hust@framebg@height
+          \fi
+        }%
+        \sbox\z@{\hust@use@cachedopacityimg{diag:\hust@diag@img:\the\dimexpr\hust@cur@framebgh\relax:\hust@framebg@opacity}{\hust@framebg@opacity}{height=\hust@cur@framebgh,keepaspectratio}{\hust@diag@img}}%
+        \rlap{%
+          \kern\dimexpr\paperwidth - \wd\z@\relax
+          \raise\dimexpr -\hust@fH{footY} + 1.5pt + \dp\z@\relax\box\z@
+        }%
+      \fi
+    \fi
+    %% Progress bar at the top (if enabled and current frame allows)
+    \ifdim\hust@cur@progh>0pt\relax
+      \rlap{\raise -\hust@cur@progh\hbox{\hust@render@progressbar}}%
+    \fi
+    %% Main coloured header band and accent bar (pushed down by \hust@cur@progh)
+    \def\hust@bar@thick{thick}%
+    \ifx\hust@bar\hust@bar@thick
+      \setlength{\hust@hdr@accentH}{\dimexpr\hust@fH{thickB} - \hust@fH{bandB}\relax}%
+      \rlap{\raise -\dimexpr\hust@fH{bandB} + \hust@cur@progh\relax\hbox{\textcolor{hustmain}{\vrule width \paperwidth height \hust@fH{bandB} depth 0pt}}}%
+      \rlap{\raise -\dimexpr\hust@fH{thickB} + \hust@cur@progh\relax\hbox{\textcolor{hustaccent}{\vrule width \paperwidth height \hust@hdr@accentH depth 0pt}}}%
+    \else
+      \setlength{\hust@hdr@accentH}{\dimexpr\hust@fH{thinB} - \hust@fH{ruleT}\relax}%
+      \rlap{\raise -\dimexpr\hust@fH{bandThinB} + \hust@cur@progh\relax\hbox{\textcolor{hustmain}{\vrule width \paperwidth height \hust@fH{bandThinB} depth 0pt}}}%
+      \rlap{\raise -\dimexpr\hust@fH{thinB} + \hust@cur@progh\relax\hbox{\textcolor{hustaccent}{\vrule width \paperwidth height \hust@hdr@accentH depth 0pt}}}%
+    \fi
+    %% Right side of frametitle bar: yellow page number or white-bordered logo
+    \ifdim\wd\hust@hdr@rightbox>0pt\relax
+      \rlap{%
+        \kern\dimexpr\paperwidth - \hust@fW{mL} - \wd\hust@hdr@rightbox\relax
+        \raise\dimexpr -\hust@cur@progh - \hust@cur@bandH/2 - 0.5\ht\hust@hdr@rightbox + 0.5\dp\hust@hdr@rightbox\relax\box\hust@hdr@rightbox
+      }%
+    \fi
+    \hss
+  }%
+  \ht\hust@hdr@tmpbox=0pt\relax
+  \dp\hust@hdr@tmpbox=0pt\relax
+  \box\hust@hdr@tmpbox
+}
+
+\newcommand{\hust@check@hassub}{%
+  \gdef\hust@hassub{0}%
+  \begingroup
+    \setbox\z@=\hbox{\normalfont\insertframesubtitle}%
+    \ifdim\wd\z@>0pt\relax
+      \protected@edef\hust@cur@sub{\insertframesubtitle}%
+      \ifdefstring{\hust@cur@sub}{Hidden}{}{%
+        \ifdefstring{\hust@cur@sub}{hidden}{}{%
+          \ifdefstring{\hust@cur@sub}{none}{}{%
+            \gdef\hust@hassub{1}%
+          }%
+        }%
+      }%
+    \fi
+  \endgroup
+}
+
+%% ----------------------------------------------------------------- Frametitle
+\defbeamertemplate*{frametitle}{HUST}[1][left]{%
+  \nointerlineskip%
+  \hust@eval@progh
+  \hust@eval@header@dims
+  \hust@check@hassub
+  \setbox\hust@hdr@tmpbox=\hbox to 0pt{%
+    \def\hust@bar@thick{thick}%
+    \ifx\hust@bar\hust@bar@thick
+      %% THICK BAR MODE: Subtitle moves into the thick accent bar with white text
+      \sbox\z@{\parbox{\hust@title@avail@w}{\usebeamerfont{frametitle}\color{white}\raggedright\strut\husttruncateto{\hust@title@avail@w}{\usebeamerfont{frametitle}}{\insertframetitle}\strut}}%
+      \rlap{\raise\dimexpr -\hust@cur@progh - \hust@fH{bandB}/2 - 0.5\ht\z@ + 0.5\dp\z@\relax\box\z@}%
+      \ifnum\hust@hassub=1\relax
+        \sbox\z@{\parbox{\dimexpr\paperwidth - 2\hust@fW{mL}\relax}{\usebeamerfont{framesubtitle}\color{HUSTWhite}\spaceskip=0.8\fontdimen2\font\raggedright\strut\husttruncateto{\dimexpr\paperwidth - 2\hust@fW{mL}\relax}{\usebeamerfont{framesubtitle}}{\insertframesubtitle}\strut}}%
+        \rlap{\raise\dimexpr -\hust@cur@progh - (\hust@fH{bandB} + \hust@fH{thickB})/2 - 0.5\ht\z@ + 0.5\dp\z@\relax\box\z@}%
+      \fi
+    \else
+      %% THIN BAR MODE: Standard layout
+      \ifnum\hust@hassub=0\relax
+        %% Single-line title: mathematically centered in the colored header band
+        \sbox\z@{\parbox{\hust@title@avail@w}{\usebeamerfont{frametitle}\color{white}\raggedright\strut\husttruncateto{\hust@title@avail@w}{\usebeamerfont{frametitle}}{\insertframetitle}\strut}}%
+        \rlap{\raise\dimexpr -\hust@cur@progh - \hust@fH{bandThinB}/2 - 0.5\ht\z@ + 0.5\dp\z@\relax\box\z@}%
+      \else
+        %% Title + Subtitle: vertically centered as a 2-line block inside the colored header band
+        \sbox\z@{%
+          \parbox{\hust@title@avail@w}{%
+            {\usebeamerfont{frametitle}\color{white}\raggedright\strut\husttruncateto{\hust@title@avail@w}{\usebeamerfont{frametitle}}{\insertframetitle}\strut\par}%
+            \nointerlineskip\vskip 1.5pt%
+            {\usebeamerfont{framesubtitle}\usebeamercolor[fg]{framesubtitle}\spaceskip=0.8\fontdimen2\font\raggedright\strut\husttruncateto{\hust@title@avail@w}{\usebeamerfont{framesubtitle}}{\insertframesubtitle}\strut\par}%
+          }%
+        }%
+        \rlap{\raise\dimexpr -\hust@cur@progh - \hust@fH{bandThinB}/2 - 0.5\ht\z@ + 0.5\dp\z@\relax\box\z@}%
+      \fi
+    \fi
+    \hss
+  }%
+  \ht\hust@hdr@tmpbox=0pt\relax
+  \dp\hust@hdr@tmpbox=0pt\relax
+  \noindent\box\hust@hdr@tmpbox%
+  \def\hust@bar@thick{thick}%
+  \ifx\hust@bar\hust@bar@thick
+    \vskip\dimexpr\hust@fH{thickB} + \hust@cur@progh + 0.3em\relax%
+  \else
+    \vskip\dimexpr\hust@fH{thinB} + \hust@cur@progh + 0.4em\relax%
+  \fi
+}
+
+%% ----------------------------------------------------------- Footer / Footline
+\def\hust@logo@full{full}
+\def\hust@logo@mark{mark}
+\def\hust@logo@wordmark{wordmark}
+\def\hust@logo@hust{hust}
+\def\hust@logo@none{none}
+
+\def\hust@num@none{none}
+\def\hust@num@plain{plain}
+\def\hust@num@fraction{fraction}
+
+\newsavebox\hust@foot@authbox
+\newsavebox\hust@foot@datebox
+\newsavebox\hust@foot@numbox
+\newsavebox\hust@foot@titlebox
+\newdimen\hust@foot@ruleL
+\newdimen\hust@foot@ruleW
+\newdimen\hust@foot@dateL
+\newdimen\hust@foot@authR
+\newdimen\hust@foot@ruley
+\newdimen\hust@foot@titley
+
+\defbeamertemplate*{footline}{HUST}{%
+  \leavevmode%
+  %% Calculate logo file, width, and gap
+  \def\hust@fimg{}%
+  \def\hust@lw{0pt}%
+  \def\hust@lgap{0pt}%
+  \ifx\hust@flogo\hust@logo@full
+    \def\hust@fimg{footer-full.png}%
+    \def\hust@lw{\hust@fW{fullW}}%
+    \def\hust@lgap{\hust@fW{gapfull}}%
+  \else\ifx\hust@flogo\hust@logo@mark
+    \def\hust@fimg{footer-mark.png}%
+    \def\hust@lw{\hust@fW{markW}}%
+    \def\hust@lgap{\hust@fW{gapmark}}%
+  \else\ifx\hust@flogo\hust@logo@wordmark
+    \def\hust@fimg{footer-wordmark.png}%
+    \def\hust@lw{\hust@fW{wordmarkW}}%
+    \def\hust@lgap{\hust@fW{gapwordmark}}%
+  \else\ifx\hust@flogo\hust@logo@hust
+    \def\hust@fimg{footer-hust.png}%
+    \def\hust@lw{\hust@fW{hustW}}%
+    \def\hust@lgap{\hust@fW{gaphust}}%
+  \fi\fi\fi\fi
+  \setlength{\hust@foot@ruleL}{\dimexpr\hust@fW{footX} + \hust@lw + \hust@lgap\relax}%
+  \setlength{\hust@foot@ruleW}{\dimexpr\hust@fW{footXend} - \hust@foot@ruleL\relax}%
+  \setbox\hust@hdr@tmpbox=\hbox to \paperwidth{%
+    %% Place footer logo at bottom left (centred vertically on footY)
+    \ifx\hust@fimg\@empty\else
+      \sbox\z@{\hust@use@cachedimg{flogo:\hust@fimg:\the\dimexpr\hust@lw\relax}{width=\hust@lw}{\hust@fimg}}%
+      \rlap{\kern\hust@fW{footX}\raise\dimexpr\paperheight - \hust@fH{footY} - 0.5\ht\z@ + 0.5\dp\z@\relax\box\z@}%
+    \fi
+    %% Dynamic footer bar & citations placement:
+    \ifnum\c@hust@slide@citecount=0\relax
+      \ifhust@footermeta
+        \def\hust@show@footnum{1}%
+        \ifx\hust@numbering\hust@num@none
+          \def\hust@show@footnum{0}%
+        \fi
+        \ifx\hust@headerright\hust@hdr@pagenumber
+          \def\hust@show@footnum{0}%
+        \fi
+        \sbox\hust@foot@datebox{{\usebeamerfont{footermeta}\color{hustmain}\strut\hust@cur@footerdate}}%
+        \ifnum\hust@show@footnum=0\relax
+          \setlength{\hust@foot@dateL}{\dimexpr\hust@fW{footXend} - \wd\hust@foot@datebox\relax}%
+        \else
+          \sbox\hust@foot@numbox{%
+            {\usebeamerfont{page number in head/foot}\color{hustmain}\strut%
+              \ifx\hust@numbering\hust@num@fraction
+                \insertframenumber\,/\,\inserttotalframenumber
+              \else
+                \insertframenumber
+              \fi
+            }%
+          }%
+          \setlength{\hust@foot@dateL}{\dimexpr\hust@fW{numR} - \wd\hust@foot@numbox - 1.5em - \wd\hust@foot@datebox\relax}%
+          \rlap{%
+            \kern\dimexpr\hust@fW{numR} - \wd\hust@foot@numbox\relax
+            \raise\dimexpr\paperheight - \hust@fH{numY} + \dp\hust@foot@numbox\relax\box\hust@foot@numbox
+          }%
+        \fi
+        \rlap{%
+          \kern\hust@foot@dateL
+          \raise\dimexpr\paperheight - \hust@fH{numY} + \dp\hust@foot@datebox\relax\box\hust@foot@datebox
+        }%
+        \sbox\hust@foot@authbox{{\usebeamerfont{footermeta}\color{hustmain}\strut\hust@cur@footerauthor}}%
+        \setlength{\hust@foot@authR}{\dimexpr\hust@foot@ruleL + \wd\hust@foot@authbox\relax}%
+        \rlap{%
+          \kern\hust@foot@ruleL
+          \raise\dimexpr\paperheight - \hust@fH{numY} + \dp\hust@foot@authbox\relax\box\hust@foot@authbox
+        }%
+        \sbox\hust@foot@titlebox{%
+          \parbox[b]{\dimexpr\hust@foot@dateL - \hust@foot@authR - 2.0em\relax}{%
+            \centering\usebeamerfont{footermeta}\color{hustmain}\strut%
+            \hust@cur@footertitle\strut
+          }%
+        }%
+        \rlap{%
+          \kern\dimexpr(\hust@foot@authR + \hust@foot@dateL - \wd\hust@foot@titlebox) / 2\relax
+          \raise\dimexpr\paperheight - \hust@fH{numY} + \dp\hust@foot@titlebox\relax\copy\hust@foot@titlebox
+        }%
+        %% Accent rule: stays at footY if 1 line, or lifts up if title has multiple lines
+        \setlength{\hust@foot@titley}{\dimexpr\paperheight - \hust@fH{numY} + \ht\hust@foot@titlebox + \dp\hust@foot@titlebox + 3.5pt\relax}%
+        \setlength{\hust@foot@ruley}{\dimexpr\paperheight - \hust@fH{footY}\relax}%
+        \ifdim\hust@foot@titley>\hust@foot@ruley
+          \setlength{\hust@foot@ruley}{\hust@foot@titley}%
+        \fi
+        \rlap{%
+          \kern\hust@foot@ruleL
+          \raise\dimexpr\hust@foot@ruley - 0.5\hust@fH{footLineH}\relax\hbox{\textcolor{hustaccent}{\vrule width \hust@foot@ruleW height \hust@fH{footLineH} depth 0pt}}%
+        }%
+      \else
+        \rlap{%
+          \kern\hust@foot@ruleL
+          \raise\dimexpr\paperheight - \hust@fH{footY} - 0.5\hust@fH{footLineH}\relax\hbox{\textcolor{hustaccent}{\vrule width \hust@foot@ruleW height \hust@fH{footLineH} depth 0pt}}%
+        }%
+        \ifx\hust@footertext\@empty\else
+          \sbox\z@{{\usebeamerfont{footer}\color{hustblack}\hust@footertext}}%
+          \rlap{\kern\hust@foot@ruleL\raise\dimexpr\paperheight - \hust@fH{footY} + 2pt + \dp\z@\relax\box\z@}%
+        \fi
+      \fi
+    \fi
+    \ifnum\c@hust@slide@citecount>0\relax
+      \hust@build@slide@citebox
+    \fi
+    \ifnum\hust@cite@rows=1\relax
+      \rlap{%
+        \kern\hust@foot@ruleL
+        \raise\dimexpr\paperheight - \hust@fH{footY} - 0.5\hust@fH{footLineH}\relax\hbox{\textcolor{hustaccent}{\vrule width \hust@foot@ruleW height \hust@fH{footLineH} depth 0pt}}%
+      }%
+      \rlap{%
+        \kern\hust@foot@ruleL
+        \raise\dimexpr\paperheight - \hust@fH{footY} - 2pt - \ht\hust@slide@citebox\relax\copy\hust@slide@citebox
+      }%
+    \fi
+    \ifnum\hust@cite@rows>1\relax
+      \rlap{%
+        \kern\hust@foot@ruleL
+        \raise\dimexpr\paperheight - \hust@fH{numY} + \dp\hust@slide@citebox\relax\copy\hust@slide@citebox
+      }%
+      \setlength{\hust@foot@ruley}{\dimexpr\paperheight - \hust@fH{numY} + \ht\hust@slide@citebox + \dp\hust@slide@citebox + 3pt\relax}%
+      \rlap{%
+        \kern\hust@foot@ruleL
+        \raise\dimexpr\hust@foot@ruley - 0.5\hust@fH{footLineH}\relax\hbox{\textcolor{hustaccent}{\vrule width \hust@foot@ruleW height \hust@fH{footLineH} depth 0pt}}%
+      }%
+    \fi
+    %% Slide numbering (right aligned at numR) when footermeta is off or cites active, unless moved to header
+    \ifx\hust@headerright\hust@hdr@pagenumber\else
+      \def\hust@draw@fnum{0}%
+      \ifhust@footermeta
+        \ifnum\c@hust@slide@citecount>0\relax \def\hust@draw@fnum{1}\fi
+      \else
+        \def\hust@draw@fnum{1}%
+      \fi
+      \ifnum\hust@draw@fnum=1\relax
+        \ifx\hust@numbering\hust@num@none\else
+          \sbox\hust@foot@numbox{%
+            {\usebeamerfont{page number in head/foot}\color{hustmain}%
+              \ifx\hust@numbering\hust@num@fraction
+                \insertframenumber\,/\,\inserttotalframenumber
+              \else
+                \insertframenumber
+              \fi
+            }%
+          }%
+          \rlap{%
+            \kern\dimexpr\hust@fW{numR} - \wd\hust@foot@numbox\relax
+            \raise\dimexpr\paperheight - \hust@fH{numY} - 0.5\ht\hust@foot@numbox + 0.5\dp\hust@foot@numbox\relax\box\hust@foot@numbox
+          }%
+        \fi
+      \fi
+    \fi
+    \hfil
+  }%
+  \ht\hust@hdr@tmpbox=0pt\relax
+  \dp\hust@hdr@tmpbox=0pt\relax
+  \vbox to \dimexpr\paperheight - \hust@fH{bodyBot}\relax{\offinterlineskip\vss\noindent\box\hust@hdr@tmpbox}%
+  \global\setbox\hust@slide@citebox=\box\voidb@x%
+  \global\c@hust@slide@citecount=0\relax%
+  \gdef\hust@cite@rows{0}%
+  \global\c@footnote=0\relax%
+}
+
+%% ----------------------------------------------------------- Footnote & Citation Slot
+%% References and citations display in the lower slot without overlapping the footer logo
+%% Locked to max 4 lines (single-line truncation with ... + automatic 2-column split)
+\newbox\hust@slide@citebox
+\newbox\hust@tmp@cbox
+\newbox\hust@citebox@one@i
+\newbox\hust@citebox@one@ii
+\newbox\hust@citebox@one@iii
+\newbox\hust@citebox@one@iv
+\newbox\hust@citebox@one@v
+\newbox\hust@citebox@one@vi
+\newbox\hust@citebox@one@vii
+\newbox\hust@citebox@one@viii
+\newbox\hust@citebox@two@i
+\newbox\hust@citebox@two@ii
+\newbox\hust@citebox@two@iii
+\newbox\hust@citebox@two@iv
+\newbox\hust@citebox@two@v
+\newbox\hust@citebox@two@vi
+\newbox\hust@citebox@two@vii
+\newbox\hust@citebox@two@viii
+\newcounter{hust@slide@citecount}
+\newcounter{hustnotecnt}
+\global\c@hust@slide@citecount=0\relax
+\global\c@hustnotecnt=0\relax
+\def\hust@cite@rows{0}
+\newif\ifhust@use@twocol
+
+\BeforeBeginEnvironment{frame}{%
+  \global\setbox\hust@slide@citebox=\box\voidb@x%
+  \global\c@hust@slide@citecount=0\relax%
+  \gdef\hust@cite@rows{0}%
+  \global\c@footnote=0\relax%
+  \global\c@hustnotecnt=0\relax%
+  \global\hust@framenoprogressbarfalse%
+}
+
+\newdimen\hust@footcite@left
+\newdimen\hust@cite@onecol@w
+\newdimen\hust@cite@twocol@w
+\newcommand{\hust@update@footcite@left}{%
+  \def\hust@cur@lw{0pt}%
+  \def\hust@cur@lgap{0pt}%
+  \ifx\hust@flogo\hust@logo@full
+    \def\hust@cur@lw{\hust@fW{fullW}}%
+    \def\hust@cur@lgap{\hust@fW{gapfull}}%
+  \else\ifx\hust@flogo\hust@logo@mark
+    \def\hust@cur@lw{\hust@fW{markW}}%
+    \def\hust@cur@lgap{\hust@fW{gapmark}}%
+  \else\ifx\hust@flogo\hust@logo@wordmark
+    \def\hust@cur@lw{\hust@fW{wordmarkW}}%
+    \def\hust@cur@lgap{\hust@fW{gapwordmark}}%
+  \else\ifx\hust@flogo\hust@logo@hust
+    \def\hust@cur@lw{\hust@fW{hustW}}%
+    \def\hust@cur@lgap{\hust@fW{gaphust}}%
+  \fi\fi\fi\fi
+  \ifdim\hust@cur@lw>0pt
+    \setlength{\hust@footcite@left}{\dimexpr\hust@fW{footX} + \hust@cur@lw + \hust@cur@lgap - \hust@fW{mL}\relax}%
+    \ifdim\hust@footcite@left<0pt\setlength{\hust@footcite@left}{0pt}\fi
+  \else
+    \setlength{\hust@footcite@left}{0pt}%
+  \fi
+  \ifx\hust@headerright\hust@hdr@pagenumber
+    \setlength{\hust@cite@onecol@w}{\dimexpr\hust@fW{footXend} - (\hust@fW{footX} + \hust@cur@lw + \hust@cur@lgap)\relax}%
+  \else
+    \setlength{\hust@cite@onecol@w}{\dimexpr\paperwidth - (\hust@fW{footX} + \hust@cur@lw + \hust@cur@lgap) - 0.07\paperwidth\relax}%
+  \fi
+  \setlength{\hust@cite@twocol@w}{\dimexpr 0.485\hust@cite@onecol@w\relax}%
+}
+
+\renewcommand{\footnoterule}{}
+
+\setbeamercolor{footnote}{fg=hustblack}
+\setbeamercolor{footnote mark}{fg=hustmain}
+
+%% Build 1-column and 2-column single-line boxes for plain footnotes / \note
+%% #1 = mark color (hustmain for \footnote/\cite, hustaccent for \note)
+%% #2 = mark symbol, #3 = max chars, #4 = text
+\newcommand{\hust@make@notebox}[4]{%
+  \sbox\hust@tmp@cbox{%
+    \usebeamerfont{footnote}\selectfont\strut%
+    {\color{#1}\usebeamerfont*{footnote mark}\textsuperscript{#2}}\,%
+    {\usebeamercolor[fg]{footnote}\husttruncate{#3}{#4}}\strut%
+  }%
+}
+
+\newcommand{\hust@add@raw@footeritem}[3]{%
+  \global\advance\c@hust@slide@citecount by 1\relax%
+  \hust@update@footcite@left%
+  \ifnum\c@hust@slide@citecount<9\relax
+    \edef\hust@cur@slot{\romannumeral\c@hust@slide@citecount}%
+    %% 1-column box (auto-fit to 1 line, or keep intact if -1)
+    \ifnum\hust@citemax=-1\relax
+      \hust@make@notebox{#1}{#2}{-1}{#3}%
+      \ifdim\wd\hust@tmp@cbox>\hust@cite@onecol@w
+        \sbox\hust@tmp@cbox{\resizebox{\hust@cite@onecol@w}{\height}{\usebox\hust@tmp@cbox}}%
+      \fi
+    \else
+      \hust@make@notebox{#1}{#2}{115}{#3}%
+      \ifdim\wd\hust@tmp@cbox>\hust@cite@onecol@w \hust@make@notebox{#1}{#2}{90}{#3}\fi
+      \ifdim\wd\hust@tmp@cbox>\hust@cite@onecol@w \hust@make@notebox{#1}{#2}{72}{#3}\fi
+      \ifdim\wd\hust@tmp@cbox>\hust@cite@onecol@w \hust@make@notebox{#1}{#2}{56}{#3}\fi
+      \ifdim\wd\hust@tmp@cbox>\hust@cite@onecol@w \hust@make@notebox{#1}{#2}{42}{#3}\fi
+      \ifdim\wd\hust@tmp@cbox>\hust@cite@onecol@w
+        \sbox\hust@tmp@cbox{\resizebox{\hust@cite@onecol@w}{\height}{\usebox\hust@tmp@cbox}}%
+      \fi
+    \fi
+    \global\setbox\csname hust@citebox@one@\hust@cur@slot\endcsname=\hbox{\unhbox\hust@tmp@cbox}%
+    %% 2-column box (auto-fit to half-column line, or keep intact if -1)
+    \ifnum\hust@citemax=-1\relax
+      \hust@make@notebox{#1}{#2}{-1}{#3}%
+      \ifdim\wd\hust@tmp@cbox>\hust@cite@twocol@w
+        \sbox\hust@tmp@cbox{\resizebox{\hust@cite@twocol@w}{\height}{\usebox\hust@tmp@cbox}}%
+      \fi
+    \else
+      \hust@make@notebox{#1}{#2}{52}{#3}%
+      \ifdim\wd\hust@tmp@cbox>\hust@cite@twocol@w \hust@make@notebox{#1}{#2}{40}{#3}\fi
+      \ifdim\wd\hust@tmp@cbox>\hust@cite@twocol@w \hust@make@notebox{#1}{#2}{30}{#3}\fi
+      \ifdim\wd\hust@tmp@cbox>\hust@cite@twocol@w \hust@make@notebox{#1}{#2}{22}{#3}\fi
+      \ifdim\wd\hust@tmp@cbox>\hust@cite@twocol@w
+        \sbox\hust@tmp@cbox{\resizebox{\hust@cite@twocol@w}{\height}{\usebox\hust@tmp@cbox}}%
+      \fi
+    \fi
+    \global\setbox\csname hust@citebox@two@\hust@cur@slot\endcsname=\hbox{\unhbox\hust@tmp@cbox}%
+  \fi
+}
+
+%% Assemble \hust@slide@citebox at the end of the frame (locked to max 4 lines)
+\newcommand{\hust@build@slide@citebox}{%
+  \global\setbox\hust@slide@citebox=\box\voidb@x%
+  \gdef\hust@cite@rows{0}%
+  \ifnum\c@hust@slide@citecount>0\relax
+    \hust@update@footcite@left%
+    \count@=\c@hust@slide@citecount\relax
+    \ifnum\count@>\hust@citemax\relax \count@=\hust@citemax\relax \fi
+    \ifnum\count@>8\relax \count@=8\relax \fi
+    \edef\hust@eff@citecount{\the\count@}%
+    \hust@use@twocolfalse
+    \def\hust@tmp@ccol{2}%
+    \ifx\hust@citecolumns\hust@tmp@ccol
+      \ifnum\hust@eff@citecount>1\relax \hust@use@twocoltrue \fi
+    \else
+      \def\hust@tmp@ccol{auto}%
+      \ifx\hust@citecolumns\hust@tmp@ccol
+        \ifnum\hust@eff@citecount>\hust@citemaxlines\relax \hust@use@twocoltrue \fi
+      \fi
+    \fi
+    \ifhust@use@twocol
+      \count@=\numexpr\hust@eff@citecount + 1\relax
+      \divide\count@ by 2\relax
+      \ifnum\count@>\hust@citemaxlines\relax \count@=\hust@citemaxlines\relax \fi
+      \ifnum\count@>4\relax \count@=4\relax \fi
+      \xdef\hust@cite@rows{\the\count@}%
+      \global\setbox\hust@slide@citebox=\vbox{%
+        \count255=1\relax
+        \loop
+          \hbox to \hust@cite@onecol@w{%
+            \hbox to \hust@cite@twocol@w{\unhcopy\csname hust@citebox@two@\romannumeral\count255\endcsname\hss}%
+            \hfill
+            \count@=\numexpr\count255 + \hust@cite@rows\relax
+            \unless\ifnum\count@>\hust@eff@citecount\relax
+              \hbox to \hust@cite@twocol@w{\unhcopy\csname hust@citebox@two@\romannumeral\count@\endcsname\hss}%
+            \else
+              \hbox to \hust@cite@twocol@w{\hss}%
+            \fi
+          }%
+          \ifnum\count255<\hust@cite@rows\relax
+            \vskip 0.8pt%
+          \fi
+          \advance\count255 by 1\relax
+        \unless\ifnum\count255>\hust@cite@rows\relax \repeat
+      }%
+    \else
+      \count@=\hust@eff@citecount\relax
+      \ifnum\count@>\hust@citemaxlines\relax \count@=\hust@citemaxlines\relax \fi
+      \ifnum\count@>4\relax \count@=4\relax \fi
+      \xdef\hust@cite@rows{\the\count@}%
+      \global\setbox\hust@slide@citebox=\vbox{%
+        \count255=1\relax
+        \loop
+          \hbox to \hust@cite@onecol@w{\unhcopy\csname hust@citebox@one@\romannumeral\count255\endcsname\hss}%
+          \ifnum\count255<\hust@cite@rows\relax
+            \vskip 0.8pt%
+          \fi
+          \advance\count255 by 1\relax
+        \unless\ifnum\count255>\hust@cite@rows\relax \repeat
+      }%
+    \fi
+  \fi
+}
+
+\renewcommand<>\beamer@framefootnotetext[1]{%
+  \hust@add@raw@footeritem{hustmain}{\thefootnote}{#1}%
+}
+%% Allow footnotes inside tabular, tabularx, and minipages to escape to the slide footer box:
+\let\@mpfootnotetext\beamer@framefootnotetext
+
+%% ------------------------------------------------ Custom \note command (alphabetical footer notes in hustaccent color)
+\newcommand{\hustnote}[2]{%
+  \global\advance\c@hustnotecnt by 1\relax%
+  #1{\color{hustaccent}\usebeamerfont*{footnote mark}\textsuperscript{\alph{hustnotecnt}}}%
+  \hust@add@raw@footeritem{hustaccent}{\alph{hustnotecnt}}{#2}%
+}
+\let\beamer@orig@note\note
+\let\speakernote\beamer@orig@note
+\let\note\hustnote
+
+%% ------------------------------------------------ Convenience full-slide backgrounds
+\def\hust@opt@on{on}
+\def\hust@opt@off{off}
+
+\define@key{hustwelcome}{bg}{\def\hust@wf@bg{#1}}
+\define@key{hustwelcome}{footer}{\def\hust@wf@footer{#1}}
+\define@key{hustwelcome}{slogan}{\def\hust@wf@footer{#1}}
+
+\newcommand{\hustwelcomebackground}[1][]{%
+  \def\hust@wf@bg{dark}%
+  \def\hust@wf@footer{\hust@slogantext}%
+  \setkeys{hustwelcome}{#1}%
+  \setbeamertemplate{headline}{}%
+  \setbeamertemplate{footline}{}%
+  \def\hust@wf@bg@dark{dark}%
+  \ifx\hust@wf@bg\hust@wf@bg@dark
+    \usebackgroundtemplate{%
+      \hust@use@cachedimg{bgdark:\hust@colname:\ifhust@wide 169\else 43\fi}{width=\paperwidth,height=\paperheight}{bg-dark-\hust@colname-\ifhust@wide 169\else 43\fi.png}%
+    }%
+  \else
+    \usebackgroundtemplate{%
+      \hust@use@cachedimg{bgbg:\hust@colname:\ifhust@wide 169\else 43\fi}{width=\paperwidth,height=\paperheight}{bg-background-\hust@colname-\ifhust@wide 169\else 43\fi.png}%
+    }%
+  \fi
+}
+
+\newcommand{\hustdarkbackground}{%
+  \setbeamertemplate{headline}{}%
+  \setbeamertemplate{footline}{}%
+  \usebackgroundtemplate{%
+    \hust@use@cachedimg{bgdark:\hust@colname:\ifhust@wide 169\else 43\fi}{width=\paperwidth,height=\paperheight}{bg-dark-\hust@colname-\ifhust@wide 169\else 43\fi.png}%
+  }%
+}
+
+\newcommand{\hustwordmarkbackground}{%
+  \hustwelcomebackground%
+}
+
+\newcommand{\hustbackgroundbackground}{%
+  \setbeamertemplate{headline}{}%
+  \setbeamertemplate{footline}{}%
+  \usebackgroundtemplate{%
+    \includegraphics[width=\paperwidth,height=\paperheight]{bg-background-\hust@colname-\ifhust@wide 169\else 43\fi.png}%
+  }%
+}
+
+\newenvironment{hustwelcomeframe}[1][]{%
+  \def\hust@wf@bg{dark}%
+  \def\hust@wf@footer{\hust@slogantext}%
+  \setkeys{hustwelcome}{#1}%
+  \hustwelcomebackground[#1]%
+  \begin{frame}[environment=hustwelcomeframe,plain,noframenumbering]%
+    \leavevmode%
+    \begin{tikzpicture}[remember picture, overlay]
+      \def\hust@wf@bg@dark{dark}%
+      \ifx\hust@wordmark\hust@opt@on
+        \ifx\hust@wf@bg\hust@wf@bg@dark
+          \node[inner sep=0pt, outer sep=0pt, anchor=center] at (current page.center) {%
+            \hustwordmarklockup[image=footer-hust-white.png, color=white, height=0.11\paperheight]%
+          };
+        \else
+          \node[inner sep=0pt, outer sep=0pt, anchor=center] at (current page.center) {%
+            \hustwordmarklockup[image=footer-hust.png, color=hustmain, height=0.11\paperheight]%
+          };
+        \fi
+      \fi
+      \ifx\hust@wf@footer\@empty\else
+        \ifx\hust@slogan\hust@opt@on
+          \node[inner sep=0pt, outer sep=0pt, anchor=south] at ([yshift=0.08\paperheight] current page.south) {%
+            \ifx\hust@wf@bg\hust@wf@bg@dark
+              {\usebeamerfont{slogan}\color{white}\hust@wf@footer}%
+            \else
+              {\usebeamerfont{slogan}\color{hustmain}\hust@wf@footer}%
+            \fi
+          };
+        \fi
+      \fi
+    \end{tikzpicture}%
+}{%
+  \end{frame}%
+  \setbeamertemplate{headline}[HUST]%
+  \setbeamertemplate{footline}[HUST]%
+  \usebackgroundtemplate{}%
+}
+
+\newenvironment{hustdarkframe}[1][]{%
+  \hustdarkbackground%
+  \begin{frame}[environment=hustdarkframe,plain,noframenumbering,#1]%
+}{%
+  \end{frame}%
+  \setbeamertemplate{headline}[HUST]%
+  \setbeamertemplate{footline}[HUST]%
+  \usebackgroundtemplate{}%
+}
+
+\newenvironment{hustwordmarkframe}[1][]{%
+  \hustwelcomeframe[#1]%
+}{%
+  \endhustwelcomeframe%
+}
+
+\newenvironment{hustbackgroundframe}[1][]{%
+  \hustbackgroundbackground%
+  \begin{frame}[environment=hustbackgroundframe,plain,noframenumbering,#1]%
+}{%
+  \end{frame}%
+  \setbeamertemplate{headline}[HUST]%
+  \setbeamertemplate{footline}[HUST]%
+  \usebackgroundtemplate{}%
+}
+
+\mode<all>
+\endinput

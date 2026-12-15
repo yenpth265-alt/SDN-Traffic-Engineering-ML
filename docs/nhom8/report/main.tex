@@ -1,0 +1,212 @@
+\documentclass[12pt,a4paper]{report}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\setsansfont{Arial}
+\setmonofont{Consolas}
+\usepackage[vietnamese]{babel}
+\usepackage[most]{tcolorbox}
+\usepackage{parskip}
+\usepackage{eso-pic}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{caption}
+\usepackage{etoolbox}
+\usepackage{tabularx}
+\usepackage{authblk}
+\usepackage{float}
+\usepackage{dirtree}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{tikz}
+\usepackage{booktabs}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit, backgrounds}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\patchcmd{\tableofcontents}{\thispagestyle{plain}}{\thispagestyle{empty}}{}{}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+\usepackage[a4paper,top=2cm,bottom=2cm,left=3cm,right=2cm,marginparwidth=1.75cm,headheight=15pt]{geometry}
+\setcounter{tocdepth}{2}
+
+% Khung trang bia giu theo ban goc.
+\newcommand{\vekhung}{
+    \begin{tikzpicture}[remember picture, overlay]
+        \draw[line width=1.5pt]
+            ([shift={(3.0cm,-2.0cm)}]current page.north west)
+            rectangle ([shift={(-2.0cm,2.0cm)}]current page.south east);
+        \draw[line width=0.5pt]
+            ([shift={(3.15cm,-2.15cm)}]current page.north west)
+            rectangle ([shift={(-2.15cm,2.15cm)}]current page.south east);
+    \end{tikzpicture}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\footnotesize Khoa Toán - Tin | Đại học Bách khoa Hà Nội}
+\lfoot{\footnotesize Tối ưu hóa điều phối lưu lượng mạng SDN bằng ML}
+\rfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\makeatletter
+\let\ps@plain\ps@fancy
+\makeatother
+
+\begin{document}
+\begin{titlepage}
+    \AddToShipoutPicture*{\vekhung}
+\begin{center}
+    \vspace*{6pt}
+    \textbf{\Large ĐẠI HỌC BÁCH KHOA HÀ NỘI} \\
+    \vspace{6pt}
+    \textbf{\large Khoa Toán - Tin} \\
+    \vspace{10pt}
+    % Nếu chưa tải LogoHUST.png lên Overleaf, dùng ô giữ chỗ để tránh lỗi biên dịch.
+    \IfFileExists{LogoHUST.png}{
+        \includegraphics[height=3.4cm]{LogoHUST.png}
+    }{
+        \fbox{\parbox[c][2.0cm][c]{3.0cm}{\centering\small Logo HUST}}
+    } \\
+    \vspace{20pt}
+    \textbf{\huge Báo cáo Bài tập lớn} \\
+    \vspace{12pt}
+    \textbf{\huge HỆ THỐNG \& MẠNG MÁY TÍNH} \\
+    \vspace{6pt}
+    \textbf{\huge (MI4060)} \\
+    \vspace{12pt}
+    \textbf{\Large Đề tài:} \\
+    \vspace{12pt}
+    \textbf{\huge Tối ưu hóa điều phối lưu lượng \\ mạng SDN bằng ML} \\
+    \vspace{6pt}
+    \textbf{\Large (ML-Driven Traffic Engineering for SDN Networks)} \\
+    \vspace{18pt}
+    \renewcommand{\arraystretch}{1.4}
+    \begin{tabularx}{0.86\textwidth}{@{}lX@{}}
+        \textbf{Giảng viên hướng dẫn:} & TS. Ngô Thị Hiền \\
+        \textbf{Mã lớp học:} & 174386 \\
+        \textbf{Nhóm sinh viên thực hiện:} & Nhóm 8 \\
+    \end{tabularx} \\
+    \vspace{6pt}
+    {\small
+    \begin{tabularx}{0.92\textwidth}{@{}l l l X@{}}
+        1 & Phan Thị Hải Yến & 202419124 & Hệ thống thông tin quản lý 01 \\
+        2 & Trần Quang Đăng & 202419039 & Hệ thống thông tin quản lý 02 \\
+        3 & Nguyễn Đức Thành & 202419099 & Hệ thống thông tin quản lý 02 \\
+        4 & Hồ Thị Trang Uyên & 202419118 & Hệ thống thông tin quản lý 01 \\
+        5 & Nguyễn Hồng Vân & 202419119 & Hệ thống thông tin quản lý 02 \\
+        6 & Phạm Thùy An & 202419023 & Hệ thống thông tin quản lý 01 \\
+    \end{tabularx}
+    } \\
+    \vspace{18pt}
+    \textbf{\large Hà Nội, Tháng 11 2026}
+\end{center}
+\end{titlepage}
+
+% ============================================================
+% LOI MO DAU: giu nguyen noi dung ban goc, bo muc luc bi trung.
+% ============================================================
+\newpage
+\chapter*{Lời mở đầu}
+\phantomsection
+\addcontentsline{toc}{chapter}{Lời mở đầu}
+
+Trong bối cảnh các hệ thống mạng ngày càng phát triển, nhu cầu truyền tải dữ liệu liên tục gia tăng, đặt ra yêu cầu về việc quản lý và sử dụng hiệu quả tài nguyên mạng. Các phương pháp định tuyến truyền thống có thể dẫn đến tình trạng phân bố lưu lượng không đồng đều, gây quá tải trên một số liên kết trong khi các tuyến khác chưa được khai thác hiệu quả. Mạng điều khiển bằng phần mềm (Software-Defined Networking -- SDN) mở ra khả năng quản lý và điều chỉnh đường đi của lưu lượng một cách linh hoạt thông qua bộ điều khiển tập trung.
+
+Xuất phát từ thực tế đó, nhóm lựa chọn đề tài \textbf{Tối ưu hóa điều phối lưu lượng trong mạng SDN dựa trên dự báo bằng học máy}. Đề tài tập trung xây dựng hệ thống kết hợp mô hình học máy để dự báo lưu lượng, mô hình tối ưu hóa để lựa chọn tuyến phù hợp và bộ điều khiển SDN để thực thi các quyết định định tuyến. Mục tiêu là nâng cao hiệu quả sử dụng băng thông, hạn chế nghẽn mạng và giảm những thay đổi tuyến không cần thiết.
+
+Báo cáo trình bày cơ sở lý thuyết, kiến trúc hệ thống, phương án thiết kế và triển khai các phân hệ Network, Data, Machine Learning, Optimization, SDN và Testing. Đồng thời, nhóm xây dựng kế hoạch thực nghiệm và các phương án đối chứng nhằm đánh giá hiệu quả của hệ thống thông qua những chỉ tiêu như thông lượng, độ trễ, tỷ lệ mất gói và mức sử dụng liên kết.
+
+Trong quá trình thực hiện, mặc dù đã cố gắng tìm hiểu và vận dụng kiến thức vào bài toán thực tế, nhóm khó tránh khỏi những hạn chế về kinh nghiệm và thời gian triển khai. Nhóm kính mong nhận được những nhận xét, góp ý từ giảng viên để tiếp tục hoàn thiện đề tài.
+
+Nhóm xin chân thành cảm ơn TS. Ngô Thị Hiền đã hướng dẫn và hỗ trợ nhóm trong quá trình thực hiện bài tập lớn.
+
+% ============================================================
+% GIU THU TU: DANH SACH HINH, BANG, MUC LUC.
+% ============================================================
+\clearpage
+\makeatletter\let\ps@plain\ps@empty\makeatother
+\phantomsection
+\addcontentsline{toc}{chapter}{Danh sách hình vẽ}
+\listoffigures
+\clearpage
+
+\makeatletter\let\ps@plain\ps@empty\makeatother
+\phantomsection
+\addcontentsline{toc}{chapter}{Danh sách bảng}
+\listoftables
+\clearpage
+
+\pagestyle{empty}
+\tableofcontents
+\thispagestyle{empty}
+\makeatletter\let\ps@plain\ps@fancy\makeatother
+\clearpage
+\pagestyle{fancy}
+
+% ============================================================
+% HAI CHUONG DUOC TACH FILE: CHUONG 1 DA VIET, CHUONG 2 LA DE MUC.
+% ============================================================
+\input{Chuong_1_Co_so_ly_thuyet}
+\input{Chuong_2_Thiet_ke_va_thuc_nghiem}
+
+% ============================================================
+% PHAN CUOI BAO CAO.
+% ============================================================
+\clearpage
+\chapter*{Kết luận và hướng phát triển}
+\phantomsection
+\addcontentsline{toc}{chapter}{Kết luận và hướng phát triển}
+% Bo sung ket luan sau khi co so lieu thuc nghiem.
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{Tài liệu tham khảo}
+\bibliographystyle{ieeetr}
+\bibliography{references}
+
+\appendix
+\clearpage
+\chapter*{Phụ lục A: Phân công công việc và đánh giá thành viên}
+\phantomsection
+\addcontentsline{toc}{chapter}{Phụ lục A: Phân công công việc và đánh giá thành viên}
+\label{phuluca}
+
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.55}
+    \caption{Phân công công việc và đánh giá thành viên}
+    \label{tab:phancong}
+    \begin{tabularx}{\textwidth}{@{}P{3.8cm}Y P{1.5cm}P{2.0cm}@{}}
+        \toprule
+        \textbf{Họ và tên} &
+        \textbf{Nhiệm vụ chính} &
+        \textbf{Chấm điểm} &
+        \textbf{Chữ ký} \\
+        \midrule
+        Phan Thị Hải Yến\newline\textit{(Trưởng nhóm)} &
+        Điều phối nhóm; tiền xử lý dữ liệu; xây dựng, huấn luyện và đánh giá mô hình; lựa chọn cấu hình và xuất kết quả dự báo. & & \\
+        \midrule
+        Hồ Thị Trang Uyên &
+        Xây dựng topology Mininet/OVS; cấu hình mạng, sinh lưu lượng, thu thập telemetry và bàn giao dữ liệu mạng. & & \\
+        \midrule
+        Nguyễn Hồng Vân &
+        Thiết kế cơ sở dữ liệu; tiếp nhận, kiểm tra, lưu trữ và cung cấp dữ liệu giữa các phân hệ. & & \\
+        \midrule
+        Trần Quang Đăng &
+        Xây dựng mô hình MILP; thiết kế hàm mục tiêu, ràng buộc, cơ chế kích hoạt và lựa chọn tuyến tối ưu. & & \\
+        \midrule
+        Phạm Thùy An &
+        Xây dựng bộ điều khiển; tạo snapshot, quản lý trạng thái tuyến, cài đặt và xác minh luật OpenFlow. & & \\
+        \midrule
+        Nguyễn Đức Thành &
+        Xây dựng kế hoạch kiểm thử; kiểm tra tích hợp, tổ chức thực nghiệm, tổng hợp và đánh giá kết quả. & & \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\end{document}

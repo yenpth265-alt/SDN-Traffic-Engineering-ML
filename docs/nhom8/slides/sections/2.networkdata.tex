@@ -1,0 +1,82 @@
+\section{Network\& Data}
+% ---- KHỐI KHAI BÁO HÌNH (an toàn khi nạp nhiều lần) ----
+\usetikzlibrary{positioning,calc,arrows.meta}
+\ifdefined\hustnavy\else\definecolor{hustnavy}{HTML}{0B2C5D}\fi
+\ifdefined\hustorange\else\definecolor{hustorange}{HTML}{D96B27}\fi
+\ifdefined\HUSTGrey\else\definecolor{HUSTGrey}{HTML}{4A5568}\fi
+\colorlet{ptNavy}{hustnavy}
+\colorlet{ptOrange}{hustorange}
+\colorlet{ptFill}{hustnavy!6}
+\colorlet{ptLine}{HUSTGrey}
+\definecolor{ptGreen}{HTML}{2E7D4F}
+\ifdefined\ptfitbox\else\newsavebox{\ptfitbox}\fi
+\providecommand{\ptfit}[1]{%
+  \sbox{\ptfitbox}{#1}%
+  \ifdim\wd\ptfitbox>\linewidth\resizebox{\linewidth}{!}{\usebox{\ptfitbox}}%
+  \else\usebox{\ptfitbox}\fi}
+\tikzset{
+  pbox/.style={draw=ptLine, fill=ptFill, rounded corners=3pt, align=center,
+               inner sep=4pt, font=\small, text=ptNavy},
+  pkey/.style={pbox, draw=ptNavy, fill=ptNavy, text=white, font=\small\bfseries},
+  pok/.style={pbox, draw=ptGreen, fill=ptGreen!12, text=ptGreen!70!black},
+  pkeep/.style={pbox, fill=white, text=ptLine},
+  parr/.style={-{Stealth[length=2.2mm]}, thick, ptNavy},
+  parr2/.style={-{Stealth[length=2.2mm]}, thick, ptOrange},
+  pdash/.style={-{Stealth[length=2.2mm]}, ptLine, dashed},
+  plbl/.style={font=\scriptsize, text=ptLine, fill=white, inner sep=1pt},
+}
+\begin{frame}{Thiết kế môi trường mạng và dữ liệu}
+\framesubtitle{Phát lưu lượng theo lịch, thu telemetry chu kỳ và xử lý outbox trên topology}
+
+\begin{columns}[T]
+\begin{column}{0.38\textwidth}
+\centering
+\ptfit{\begin{tikzpicture}[node distance=4.5mm, font=\scriptsize,
+    nblk/.style={draw=ptNavy, fill=ptFill, text=ptNavy, rounded corners=3pt,
+                  minimum width=36mm, minimum height=7.5mm, align=center, inner sep=3pt},
+    nsub/.style={draw=ptLine, fill=white, text=ptNavy, rounded corners=3pt,
+                  minimum width=36mm, minimum height=8mm, align=center, inner sep=3pt},
+    nout/.style={draw=ptOrange, fill=ptOrange!10, text=ptOrange!85!black, rounded corners=3pt,
+                  minimum width=36mm, minimum height=7.5mm, align=center, inner sep=3pt}]
+  \node[nblk] (cfg) {\textbf{Lịch (\texttt{schedule\_id}) \& Cấu hình}\\[-1pt]Chu kỳ $\Delta=1\text{s}$, có warm-up};
+  \node[nsub, below=of cfg] (cor) {\textbf{\texttt{correlate\_traffic.py} / Sender}\\[-1pt]Ánh xạ và phát demand theo lịch};
+  \node[nblk, below=of cor] (topo) {\textbf{Mininet / Open vSwitch}\\[-1pt]48 flows · 96 paths · 32 links};
+  \node[nsub, below=of topo] (tel) {\textbf{Telemetry Collector}\\[-1pt]Thu trạng thái định kỳ $\Delta=1\text{s}$};
+  \node[nout, below=of tel] (out) {\textbf{Outbox / Xử lý lỗi}\\[-1pt]Đệm gửi lại khi lỗi/bị từ chối};
+
+  \draw[parr] (cfg) -- (cor);
+  \draw[parr] (cor) -- (topo);
+  \draw[parr] (topo) -- (tel);
+  \draw[parr2] (tel) -- (out);
+  \draw[pdash] (out.east) -- ++(2.5mm,0) |- node[pos=0.25, right, plbl]{retry} (cor.east);
+\end{tikzpicture}}
+
+\end{column}
+
+\begin{column}{0.60\textwidth}
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\textbf{\small\color{ptNavy}Thành phần và nhịp vận hành}\par\smallskip
+\begin{tabular}{@{}p{0.25\linewidth}p{0.71\linewidth}@{}}
+\toprule
+\textbf{Topology} & Mininet / Open vSwitch; 48 flows, 96 paths, 32 directed links \\
+\textbf{Nhịp chu kỳ} & Điều phối/thu thập theo bước $\Delta = 1\text{s}$, có giai đoạn warm-up \\
+\textbf{Phát demand} & Đọc \texttt{schedule\_id} và phát lưu lượng qua \texttt{correlate\_traffic.py} \\
+\textbf{Telemetry} & Thu thập trạng thái định kỳ phục vụ đối chiếu và đánh giá mạng \\
+\textbf{Outbox / Lỗi} & Hàng đợi xử lý khi gửi lỗi hoặc bị từ chối, tránh nghẽn luồng \\
+\bottomrule
+\end{tabular}
+
+\medskip
+\textbf{\small\color{ptNavy}Phối hợp liên phân hệ}\par\smallskip
+\begin{tabular}{@{}p{0.25\linewidth}p{0.71\linewidth}@{}}
+\toprule
+\textbf{Luồng dữ liệu} & Đẩy demand / telemetry tới tầng lưu trữ và đối chiếu tại \texttt{as\_of} \\
+\textbf{Đánh giá} & Cung cấp số liệu/hành vi mạng cho đối chiếu hiệu năng \texttt{M0--M4} \\
+\bottomrule
+\end{tabular}
+\end{column}
+\end{columns}
+\end{frame} 
+\begin{frame}{Kết quả Network - Data}
+\end{frame}
